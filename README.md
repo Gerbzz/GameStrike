@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/branding/gamestrike-mark.svg" alt="GameStrike mark: two layered game cards with a control pad" width="128" height="128">
+  <img src="docs/assets/gamestrike-approved-icon.svg" alt="GameStrike mark: a game cartridge with a pixel character and an offset library bar" width="128" height="128">
 </p>
 
 <h1 align="center">GameStrike</h1>
@@ -25,6 +25,12 @@ GameStrike finds the games you have installed with Steam, Epic Games, the EA app
 > [!IMPORTANT]
 > **Early, unreleased software.** There is no installer or signed binary yet; you build it from source. Imported games are untrusted code. Offline mode blocks their network traffic, but the player is **not** an operating-system sandbox. Read [Limitations](#limitations) before running games you don't trust.
 
+## Rust rewrite direction
+
+- **Target:** A native Rust desktop universal game launcher for installed and local HTML games, with integrated soundboard, voice changer, and music. This is a desktop rewrite, not a website or browser-based replacement. The core app must remain usable locally without forced provider login, while preserving the selected PWDS orange design and branding.
+- **Current implementation:** `main` still builds the Windows HTML-game launcher described below: Rust library/player/launcher code with an HTML/CSS/JavaScript interface in Wry/WebView2. It is not yet a Rust-rendered UI. The separate `gamestrike-desktop` implementation in [draft PR #15](https://github.com/Gerbzz/GameStrike/pull/15) uses native Rust eframe/egui and Wgpu; the selected native screenshots document that engineering branch, not a completed default-branch migration. The native branch retains a separate optional HTML-game player.
+- **Remaining migration:** Bring the native desktop and universal-launcher work onto the default branch only after feature parity and acceptance. Finish native soundboard/voice host integrations and real music device output; the native Music queue/playlist work does not yet provide playback, and the synthetic audio core is not a functioning selectable microphone. Native launcher management, controller/settings parity, and platform/hardware acceptance also remain. The rewrite is in progress, not a finished Rust-only release.
+
 ## What works today
 
 Everything in this section is implemented in this repository and covered by the checks listed under [Verification](#verification).
@@ -40,11 +46,10 @@ Everything in this section is implemented in this repository and covered by the 
 - Add a game through the native file picker: a single `.html`/`.htm` file, or a `.zip` with `index.html` at its root or inside one wrapper folder. GameStrike copies the files into its own library; your original download is never modified.
 - Re-adding the exact same file is recognized, and the game keeps its saves.
 - **PWDS Collection** is the only dashboard: the orange frame, emblem, sidebar, dense cover grid and selected-game bottom bar. Earlier theme preferences migrate to this design without changing sound or library preferences.
-- **The dome.** Behind the frame, a real-time WebGL scene (bundled three.js) puts you inside a large sphere whose wall carries an irregular, glowing net that curves around and behind you and fades into fog, lit from behind the emblem, with glossy glass tubes wrapping the frame and bloom on the bright parts. The frame drifts with the camera while the far net shows parallax, and moving to a game's details is a camera flight through the dome.
-- **Game details** (A or Enter on a cover): the cover seated in a 3D cradle of translucent glass plates, claws, and cables; an info panel with the source, how it was imported, plays, last played, game data, and when it was added; and *Play offline*, *Play with network…*, favorite, cover, source, rename, and *Manage saves* (game data, clear saves, remove). A removal can keep the saves, so adding the same file again brings them back.
-- **Covers.** A game with no art gets illustrated box art drawn by GameStrike: a scene picked from the title (a harbour with a lighthouse for *Pixel Harbor*, a forge for *Ember Forge*), a palette that suits it, and the full title as a cover logo. An image in the game's own files (for example `icon.png` or `thumbnail.png`) becomes its cover automatically, and you can set your own from a local image, then undo or reset it. Every cover image is untrusted: it is decoded by memory-safe Rust code with size limits and re-encoded as a new PNG inside the library.
+- **Covers.** A game with no art gets illustrated box art drawn by GameStrike, or an image in the game's own files (for example `icon.png` or `thumbnail.png`), and you can set your own from a local image, then undo or reset it. Every cover image is untrusted: it is decoded by memory-safe Rust code with size limits and re-encoded as a new PNG inside the library.
 - **Favorites and sources.** Mark favorites, and note where a game came from (1 to 32 characters); both become sidebar filters. There are no rows or logos for stores GameStrike does not support.
 - Search by title, and sort by recently played, title, or date added.
+- **Manage** a game: rename it, clear its saves, or remove it. A removal can keep the saves, so adding the same file again brings them back.
 - Problems are reported rather than hidden. One unreadable folder doesn't hide the rest of the library, and a game whose files have disappeared shows *Files missing* and won't launch.
 
 **Playing**
