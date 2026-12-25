@@ -1,0 +1,31 @@
+{
+  "id": "gamestrike",
+  "name": "GameStrike",
+  "repo": "Gerbzz/GameStrike",
+  "publisher": "PWDS",
+  "bundle_id": "com.pwds.gamestrike",
+  "version": "0.1.0",
+  "category": "Game Library & Isolated HTML5 Player",
+  "desktop_categories": [
+    "Game",
+    "Development"
+  ],
+  "lane": "bucket_b",
+  "upstream": "none (first-party custom app)",
+  "upstream_commit": "none",
+  "stack": "rust-tao-wry-webview2 + rust-eframe-egui-wgpu + threejs",
+  "binary_name": "gamestrike-launcher.exe",
+  "player_binary_name": "gamestrike-player.exe",
+  "native_desktop_binary_name": "gamestrike-desktop.exe",
+  "cli_binary_name": "gamestrike-cli.exe",
+  "portable_zip_pattern": "GameStrike-windows-x64.zip",
+  "appdata_dir": "%LOCALAPPDATA%\\GameStrike",
+  "library_dir": "%LOCALAPPDATA%\\GameStrike\\Library",
+  "ui_theme": "pwds-dark-studio",
+  "release_workflow": ".github/workflows/release-windows.yml",
+  "file_associations": [
+    ".html",
+    ".htm",
+    ".zip"
+  ]
+}

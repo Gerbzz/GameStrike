@@ -1,0 +1,273 @@
+name: Release Windows x64
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  release-windows:
+    name: Build and package GameStrike (windows-x64)
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      CARGO_TERM_COLOR: always
+      TARGET: x86_64-pc-windows-msvc
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust toolchain (MSVC x64)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+          components: rustfmt, clippy
+
+      - name: Cache Cargo dependencies
+        uses: Swatinem/rust-cache@v2
+        with:
+          key: gamestrike-windows-x64-release
+
+      - name: Validate UI syntax, Node tests, and metadata contracts
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Get-ChildItem ui\*.js, ui\*.cjs, scripts\*.cjs | ForEach-Object {
+            node --check $_.FullName
+            if ($LASTEXITCODE -ne 0) { throw "JavaScript syntax check failed: $($_.FullName)" }
+          }
+          $uiTests = @(Get-ChildItem ui\*.test.cjs | ForEach-Object { $_.FullName })
+          & node --test @uiTests
+          if ($LASTEXITCODE -ne 0) { throw "UI Node unit tests failed with exit code $LASTEXITCODE" }
+
+          & ./scripts/native-capture-contract.tests.ps1
+          if ($LASTEXITCODE -ne 0) { throw "PowerShell capture contract tests failed with exit code $LASTEXITCODE" }
+
+          cargo fmt --all -- --check
+          if ($LASTEXITCODE -ne 0) { throw "Rust formatting check failed" }
+          cargo fmt --manifest-path crates/gamestrike-audio-core/Cargo.toml -- --check
+          if ($LASTEXITCODE -ne 0) { throw "Audio-core formatting check failed" }
+
+      - name: Run Rust unit test suites
+        run: |
+          $ErrorActionPreference = 'Stop'
+          cargo test --manifest-path crates/gamestrike-audio-core/Cargo.toml --locked --no-fail-fast
+          if ($LASTEXITCODE -ne 0) { throw "gamestrike-audio-core tests failed" }
+
+          cargo test --locked --features launcher --lib --bins
+          if ($LASTEXITCODE -ne 0) { throw "Launcher and library unit tests failed" }
+
+          cargo test --locked --no-default-features --features native-ui --lib --bin gamestrike-desktop
+          if ($LASTEXITCODE -ne 0) { throw "Native desktop unit tests failed" }
+
+      - name: Build Windows x64 release binaries
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $commit = (git rev-parse HEAD).Trim()
+          if ($LASTEXITCODE -ne 0 -or $commit -notmatch '^[0-9a-f]{40}$') {
+            throw 'Could not resolve 40-char git commit SHA'
+          }
+          $env:GAMESTRIKE_SOURCE_SHA = $commit
+
+          cargo build --locked --release --target $env:TARGET --features launcher --bin gamestrike-launcher --bin gamestrike-player --bin gamestrike
+          if ($LASTEXITCODE -ne 0) { throw "Launcher/player/CLI release build failed" }
+
+          cargo build --locked --release --target $env:TARGET --no-default-features --features native-music-host --bin gamestrike-desktop
+          if ($LASTEXITCODE -ne 0) { throw "Native desktop release build failed" }
+
+      - name: Verify PE x64 headers and run CLI smoke test
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $binDir = Join-Path 'target' "$env:TARGET\release"
+          function Get-PeHeader([string] $Path) {
+            $bytes = [System.IO.File]::ReadAllBytes((Resolve-Path -LiteralPath $Path).Path)
+            $pe = [BitConverter]::ToInt32($bytes, 0x3C)
+            return @{
+              Machine   = [BitConverter]::ToUInt16($bytes, $pe + 4)
+              Subsystem = [BitConverter]::ToUInt16($bytes, $pe + 0x5C)
+            }
+          }
+
+          foreach ($exeName in @('gamestrike-launcher.exe', 'gamestrike-player.exe', 'gamestrike.exe', 'gamestrike-desktop.exe')) {
+            $exePath = Join-Path $binDir $exeName
+            if (-not (Test-Path -LiteralPath $exePath)) { throw "Missing built executable: $exePath" }
+            $header = Get-PeHeader $exePath
+            if ($header.Machine -ne 0x8664) {
+              throw "$exeName has PE machine 0x$('{0:X}' -f $header.Machine), expected 0x8664 (x64)"
+            }
+            Write-Output "OK ${exeName}: x86_64 PE (subsystem $($header.Subsystem))"
+          }
+
+          $smokeLib = Join-Path $env:RUNNER_TEMP "gamestrike-release-smoke-$([guid]::NewGuid().ToString('N'))"
+          New-Item -ItemType Directory -Force -Path $smokeLib | Out-Null
+          try {
+            $cliExe = Join-Path $binDir 'gamestrike.exe'
+            & $cliExe --library $smokeLib import 'fixtures/save-counter.html'
+            if ($LASTEXITCODE -ne 0) { throw 'CLI import smoke check failed' }
+            $listed = & $cliExe --library $smokeLib list
+            if ($LASTEXITCODE -ne 0 -or -not ($listed -match 'save-counter')) {
+              throw "CLI list smoke check did not report imported fixture: $listed"
+            }
+            Write-Output "OK CLI smoke test: $listed"
+          } finally {
+            Remove-Item -Recurse -Force $smokeLib -ErrorAction SilentlyContinue
+          }
+
+      - name: Stage GameStrike-windows-x64.zip and build-manifest.json
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $binDir = Join-Path 'target' "$env:TARGET\release"
+          $dist = 'dist'
+          $stage = Join-Path 'target' 'windows-x64-stage'
+          $archiveName = 'GameStrike-windows-x64.zip'
+
+          Remove-Item -Recurse -Force $stage, $dist -ErrorAction SilentlyContinue
+          New-Item -ItemType Directory -Force -Path $stage, $dist | Out-Null
+
+          $version = ''
+          if ($env:GITHUB_REF -match '^refs/tags/v(.+)$') {
+            $version = $Matches[1]
+          } else {
+            $inPackage = $false
+            foreach ($line in Get-Content -LiteralPath 'Cargo.toml') {
+              if ($line -match '^\s*\[') {
+                $inPackage = ($line.Trim() -eq '[package]')
+                continue
+              }
+              if ($inPackage -and $line -match '^\s*version\s*=\s*"([^"]+)"') {
+                $version = $Matches[1]
+                break
+              }
+            }
+          }
+          if (-not $version) { throw 'Could not determine release version from tag or Cargo.toml [package]' }
+          $commit = (git rev-parse HEAD).Trim()
+
+          # Stage primary launcher, required sibling isolated player, native desktop binary, and CLI.
+          # CLI is staged as gamestrike-cli.exe so PWDS-Strike-Launcher resolves binary_name
+          # (gamestrike-launcher.exe) rather than mistaking the headless CLI for the GUI entry point.
+          Copy-Item -LiteralPath (Join-Path $binDir 'gamestrike-launcher.exe') -Destination (Join-Path $stage 'gamestrike-launcher.exe')
+          Copy-Item -LiteralPath (Join-Path $binDir 'gamestrike-player.exe') -Destination (Join-Path $stage 'gamestrike-player.exe')
+          Copy-Item -LiteralPath (Join-Path $binDir 'gamestrike-desktop.exe') -Destination (Join-Path $stage 'gamestrike-desktop.exe')
+          Copy-Item -LiteralPath (Join-Path $binDir 'gamestrike.exe') -Destination (Join-Path $stage 'gamestrike-cli.exe')
+
+          foreach ($doc in @('strike-app.json', 'README.md', 'PROJECT.md', 'THIRD_PARTY_NOTICES.md')) {
+            if (Test-Path -LiteralPath $doc) {
+              Copy-Item -LiteralPath $doc -Destination $stage
+            }
+          }
+
+          $binaries = @()
+          foreach ($exeName in @('gamestrike-launcher.exe', 'gamestrike-player.exe', 'gamestrike-desktop.exe', 'gamestrike-cli.exe')) {
+            $exePath = Join-Path $stage $exeName
+            $binaries += [ordered]@{
+              name   = $exeName
+              size   = (Get-Item -LiteralPath $exePath).Length
+              sha256 = (Get-FileHash -Algorithm SHA256 -LiteralPath $exePath).Hash.ToLowerInvariant()
+            }
+          }
+
+          $checksums = [ordered]@{}
+          Get-ChildItem -LiteralPath $stage -File | Sort-Object Name | ForEach-Object {
+            $checksums[$_.Name] = (Get-FileHash -Algorithm SHA256 -LiteralPath $_.FullName).Hash.ToLowerInvariant()
+          }
+
+          $builtAt = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
+          $stageManifest = [ordered]@{
+            id                         = 'gamestrike'
+            name                       = 'GameStrike'
+            repo                       = 'Gerbzz/GameStrike'
+            version                    = $version
+            commit                     = $commit
+            target                     = $env:TARGET
+            binary_name                = 'gamestrike-launcher.exe'
+            player_binary_name         = 'gamestrike-player.exe'
+            native_desktop_binary_name = 'gamestrike-desktop.exe'
+            cli_binary_name            = 'gamestrike-cli.exe'
+            archive                    = $archiveName
+            built_at_utc               = $builtAt
+            binaries                   = $binaries
+            checksums                  = $checksums
+          }
+          $stageManifest | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath (Join-Path $stage 'build-manifest.json') -Encoding utf8
+
+          $zipPath = Join-Path $dist $archiveName
+          Compress-Archive -Path (Join-Path $stage '*') -DestinationPath $zipPath -Force
+          $zipHash = (Get-FileHash -Algorithm SHA256 -LiteralPath $zipPath).Hash.ToLowerInvariant()
+          $zipSize = (Get-Item -LiteralPath $zipPath).Length
+
+          $releaseManifest = [ordered]@{
+            id                         = 'gamestrike'
+            name                       = 'GameStrike'
+            repo                       = 'Gerbzz/GameStrike'
+            version                    = $version
+            commit                     = $commit
+            target                     = $env:TARGET
+            binary_name                = 'gamestrike-launcher.exe'
+            player_binary_name         = 'gamestrike-player.exe'
+            native_desktop_binary_name = 'gamestrike-desktop.exe'
+            cli_binary_name            = 'gamestrike-cli.exe'
+            archive                    = $archiveName
+            sha256                     = $zipHash
+            archive_sha256             = $zipHash
+            size                       = $zipSize
+            built_at_utc               = $builtAt
+            binaries                   = $binaries
+            checksums                  = $checksums
+          }
+          $releaseManifest | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath (Join-Path $dist 'build-manifest.json') -Encoding utf8
+
+          $sums = @(
+            "$zipHash  $archiveName"
+            "$($checksums['gamestrike-launcher.exe'])  gamestrike-launcher.exe"
+            "$($checksums['gamestrike-player.exe'])  gamestrike-player.exe"
+            "$($checksums['gamestrike-desktop.exe'])  gamestrike-desktop.exe"
+            "$($checksums['gamestrike-cli.exe'])  gamestrike-cli.exe"
+          )
+          Set-Content -LiteralPath (Join-Path $dist 'SHA256SUMS.txt') -Value ($sums -join "`n") -Encoding ascii
+
+          $verifyDir = Join-Path 'target' 'zip-verify'
+          Remove-Item -Recurse -Force $verifyDir -ErrorAction SilentlyContinue
+          Expand-Archive -LiteralPath $zipPath -DestinationPath $verifyDir -Force
+          foreach ($required in @(
+            'gamestrike-launcher.exe',
+            'gamestrike-player.exe',
+            'gamestrike-desktop.exe',
+            'gamestrike-cli.exe',
+            'build-manifest.json',
+            'strike-app.json',
+            'PROJECT.md',
+            'THIRD_PARTY_NOTICES.md'
+          )) {
+            if (-not (Test-Path -LiteralPath (Join-Path $verifyDir $required))) {
+              throw "Archive verification failed: missing $required at root"
+            }
+          }
+          Remove-Item -Recurse -Force $verifyDir -ErrorAction SilentlyContinue
+          Get-ChildItem -LiteralPath $dist | Select-Object Name, Length | Format-Table -AutoSize
+
+      - name: Upload workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: GameStrike-windows-x64
+          path: |
+            dist/GameStrike-windows-x64.zip
+            dist/build-manifest.json
+            dist/SHA256SUMS.txt
+          if-no-files-found: error
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: |
+            dist/GameStrike-windows-x64.zip
+            dist/build-manifest.json
+            dist/SHA256SUMS.txt
