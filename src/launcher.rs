@@ -1023,6 +1023,11 @@ mod launcher_app {
             "text/css; charset=utf-8",
         ),
         (
+            "/icon.svg",
+            include_bytes!("../assets/branding/gamestrike-approved-icon.svg"),
+            "image/svg+xml",
+        ),
+        (
             "/mark.svg",
             include_bytes!("../assets/branding/gamestrike-mark.svg"),
             "image/svg+xml",

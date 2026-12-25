@@ -7,10 +7,10 @@ use eframe::egui::{
     self, Color32, Mesh, Painter, Pos2, Rect, Shape, Stroke, TextureId, pos2, vec2,
 };
 
-pub(super) const AMBER: Color32 = Color32::from_rgb(255, 123, 12);
-pub(super) const LIGHT: Color32 = Color32::from_rgb(255, 220, 148);
-pub(super) const TEXT: Color32 = Color32::from_rgb(255, 246, 238);
-pub(super) const MUTED: Color32 = Color32::from_rgb(191, 184, 173);
+pub(super) const AMBER: Color32 = Color32::from_rgb(249, 115, 22);
+pub(super) const LIGHT: Color32 = Color32::from_rgb(251, 146, 60);
+pub(super) const TEXT: Color32 = Color32::from_rgb(243, 245, 248);
+pub(super) const MUTED: Color32 = Color32::from_rgb(156, 165, 181);
 
 pub(super) fn faded(p: &Painter, opacity: f32) -> Painter {
     let mut painter = p.clone();
@@ -84,26 +84,46 @@ pub(super) fn plate(p: &Painter, points: &[Pos2], bevel: f32, face: Color32, lit
     let lip = inset(points, bevel * 0.27);
     let shoulder = inset(points, bevel * 0.58);
     let inner = inset(points, bevel);
-    rim(p, points, &lip, Color32::from_rgb(26, 12, 5), AMBER);
-    rim(p, &lip, &shoulder, Color32::from_rgb(104, 36, 5), LIGHT);
+    rim(
+        p,
+        points,
+        &lip,
+        Color32::from_rgb(20, 23, 30),
+        if lit {
+            AMBER
+        } else {
+            Color32::from_rgb(46, 54, 68)
+        },
+    );
+    rim(
+        p,
+        &lip,
+        &shoulder,
+        Color32::from_rgb(30, 35, 45),
+        if lit {
+            LIGHT
+        } else {
+            Color32::from_rgb(62, 72, 90)
+        },
+    );
     rim(
         p,
         &shoulder,
         &inner,
-        Color32::from_rgb(4, 4, 4),
-        Color32::from_rgb(98, 61, 32),
+        Color32::from_rgb(13, 15, 20),
+        Color32::from_rgb(38, 44, 56),
     );
     polygon(
         p,
         &inner,
-        mix(face, Color32::from_rgb(48, 46, 42), 0.22),
+        mix(face, Color32::from_rgb(36, 42, 54), 0.18),
         face,
     );
     if lit {
-        for (width, alpha) in [(bevel * 3.2, 8), (bevel * 1.8, 18), (0.9, 190)] {
+        for (width, alpha) in [(bevel * 2.8, 10), (bevel * 1.5, 22), (1.0, 200)] {
             p.add(Shape::closed_line(
                 lip.clone(),
-                Stroke::new(width, Color32::from_rgba_unmultiplied(255, 105, 8, alpha)),
+                Stroke::new(width, Color32::from_rgba_unmultiplied(249, 115, 22, alpha)),
             ));
         }
     }
@@ -138,13 +158,13 @@ pub(super) fn cartridge(p: &Painter, rect: Rect, cut: f32, u: f32, selected: boo
         plate(
             p,
             &chamfer(rect, [cut; 4]),
-            (3.4 * u).max(1.0),
-            Color32::from_rgb(10, 10, 11),
+            (3.0 * u).max(1.0),
+            Color32::from_rgb(24, 27, 34),
             false,
         );
         p.add(Shape::closed_line(
             chamfer(rect.shrink(2.0 * u), [cut * 0.8; 4]),
-            Stroke::new((0.7 * u).max(0.5), Color32::from_rgb(125, 49, 9)),
+            Stroke::new((0.8 * u).max(0.5), Color32::from_rgb(44, 51, 64)),
         ));
         return;
     }
@@ -260,15 +280,15 @@ fn brushed(p: &Painter, points: &[Pos2], u: f32) {
 pub(super) fn slab(p: &Painter, rect: Rect, cut: f32, selected: bool, focus: bool) {
     let points = chamfer(rect, [cut * 0.5, cut, 0.0, cut * 0.5]);
     if selected {
-        plate(p, &points, 2.2, Color32::from_rgb(242, 106, 12), true);
+        plate(p, &points, 2.0, Color32::from_rgb(234, 88, 12), true);
         polygon(
             p,
-            &chamfer(rect.shrink(2.2), [cut * 0.4, cut, 0.0, cut * 0.4]),
-            Color32::from_rgb(255, 195, 94),
-            Color32::from_rgb(254, 116, 17),
+            &chamfer(rect.shrink(2.0), [cut * 0.4, cut, 0.0, cut * 0.4]),
+            Color32::from_rgb(251, 146, 60),
+            Color32::from_rgb(249, 115, 22),
         );
     } else {
-        plate(p, &points, 1.6, Color32::from_rgb(8, 9, 11), focus);
+        plate(p, &points, 1.5, Color32::from_rgb(24, 27, 34), focus);
     }
     if focus {
         p.add(Shape::closed_line(
@@ -309,7 +329,7 @@ pub(super) fn frame(p: &Painter, g: &Geometry, pose: BootPose) {
         .iter()
         .map(|v| f.center() + (*v - f.center()) * zoom)
         .collect();
-    plate(&p, &assembled, 7.0 * u, Color32::from_rgb(15, 15, 16), true);
+    plate(&p, &assembled, 6.0 * u, Color32::from_rgb(24, 27, 34), true);
     if pose.frame < 0.45 {
         return;
     }
@@ -320,9 +340,9 @@ pub(super) fn frame(p: &Painter, g: &Geometry, pose: BootPose) {
     plate(
         &p,
         &chamfer(interior, [18.0 * u, 30.0 * u, 26.0 * u, 18.0 * u]),
-        5.0 * u,
-        Color32::from_rgb(5, 5, 6),
-        true,
+        4.5 * u,
+        Color32::from_rgb(17, 19, 24),
+        false,
     );
     let glass = Rect::from_min_max(
         pos2(g.header.right() + 40.0 * u, top + 7.0 * u),
@@ -341,9 +361,9 @@ pub(super) fn frame(p: &Painter, g: &Geometry, pose: BootPose) {
     plate(
         &p,
         &chamfer(side, [16.0 * u, 24.0 * u, 16.0 * u, 16.0 * u]),
-        5.0 * u,
-        Color32::from_rgb(10, 10, 11),
-        true,
+        4.5 * u,
+        Color32::from_rgb(24, 27, 34),
+        false,
     );
     for fraction in [0.16, 0.60] {
         let ey = side.top() + side.height() * fraction;
@@ -353,7 +373,7 @@ pub(super) fn frame(p: &Painter, g: &Geometry, pose: BootPose) {
             pos2(side.left() - 13.0 * u, ey + 64.0 * u),
             pos2(side.left(), ey + 73.0 * u),
         ];
-        plate(&p, &ear, 2.0 * u, Color32::from_rgb(35, 15, 5), false);
+        plate(&p, &ear, 2.0 * u, Color32::from_rgb(28, 32, 41), false);
         for dy in [22.0, 51.0] {
             rivet(&p, pos2(side.left() - 5.0 * u, ey + dy * u), 3.0 * u);
         }
@@ -364,9 +384,9 @@ pub(super) fn frame(p: &Painter, g: &Geometry, pose: BootPose) {
             g.library.expand(6.0 * u),
             [12.0 * u, 20.0 * u, 20.0 * u, 12.0 * u],
         ),
-        4.0 * u,
-        Color32::from_rgb(3, 4, 5),
-        true,
+        3.5 * u,
+        Color32::from_rgb(17, 19, 24),
+        false,
     );
     let x0 = g.emblem.left() + g.emblem.width() * 0.6;
     let x1 = g.header.right() + 22.0 * u;

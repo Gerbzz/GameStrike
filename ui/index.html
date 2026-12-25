@@ -1,11 +1,10 @@
 <!doctype html>
 <html lang="en">
-<!-- The single PWDS Collection dashboard. -->
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>GameStrike</title>
-  <link rel="icon" type="image/svg+xml" href="/mark.svg">
+  <link rel="icon" type="image/svg+xml" href="/icon.svg">
   <script src="/style-gate.js"></script>
   <link rel="stylesheet" href="/styles.css">
   <script src="/core.js" defer></script>
@@ -15,125 +14,266 @@
   <script src="/app.js" defer></script>
   <script type="module" src="/scene.js"></script>
 </head>
-<body data-view="boot" data-zone="grid" data-variant="orange" data-input="pad">
-  <!-- The dome: a WebGL net on the inside of a sphere, the glass tubes around the frame, and the
-       detail cradle (scene.js). Decoration only; it never shows game content except a cover. -->
+<body data-view="boot" data-zone="grid" data-variant="orange" data-input="keyboard" data-layout="grid">
   <canvas id="scene" class="scene" aria-hidden="true"></canvas>
   <div class="vignette" aria-hidden="true"></div>
 
-  <!-- Startup: the GameStrike mark forms inside the emblem orb. Any key, click, or button skips it. -->
+  <!-- Clean studio startup splash; any key, click, or controller button skips immediately. -->
   <div id="boot" class="boot" aria-hidden="true">
-    <span class="boot-ring r1"></span><span class="boot-ring r2"></span><span class="boot-ring r3"></span>
-    <span class="boot-core"></span>
-    <img class="boot-mark" src="/mark.svg" alt="">
-    <div class="boot-title">GAMESTRIKE</div>
-    <div class="boot-by">by <img src="/pwds.svg" alt="PWDS"></div>
+    <div class="boot-card">
+      <div class="boot-emblem-wrap">
+        <span class="boot-ring r1"></span>
+        <span class="boot-ring r2"></span>
+        <span class="boot-core"></span>
+        <img class="boot-mark" src="/icon.svg" alt="">
+      </div>
+      <div class="boot-title">GameStrike</div>
+      <div class="boot-subtitle">Universal local game library &amp; isolated HTML player</div>
+      <div class="boot-by"><span>Published by</span><img src="/pwds.svg" alt="PWDS"></div>
+    </div>
   </div>
 
-  <!-- The stage moves in CSS 3D in step with the WebGL camera, so the frame floats in the dome. -->
   <div id="stage" class="stage">
     <div id="frame" class="frame">
       <svg id="frame-art" class="frame-art" aria-hidden="true"></svg>
 
-      <div class="emblem" aria-hidden="true">
-        <span class="emblem-glass"></span>
-        <img class="emblem-logo pwds" src="/pwds.svg" alt="">
-        <img class="emblem-logo mark" src="/mark.svg" alt="">
-        <span class="emblem-shine"></span>
-      </div>
+      <!-- Top Studio Command Bar -->
       <header class="head">
-        <h1 id="view-title" class="head-title">Game Collection</h1>
-        <p id="view-count" class="head-count" aria-live="polite"></p>
-        <!-- Shown only for a library marked as synthetic test data, such as the CI capture library. -->
-        <div id="synthetic" class="synthetic" hidden>Synthetic test library</div>
+        <div class="brand-cluster">
+          <div class="emblem" aria-hidden="true">
+            <img class="emblem-logo mark" src="/icon.svg" alt="">
+          </div>
+          <div class="brand-copy">
+            <div class="brand-row">
+              <span class="brand-name">GameStrike</span>
+              <img class="brand-pwds" src="/pwds.svg" alt="PWDS">
+            </div>
+            <div class="head-breadcrumb">
+              <h1 id="view-title" class="head-title">All games</h1>
+              <span class="crumb-sep" aria-hidden="true">/</span>
+              <p id="view-count" class="head-count" aria-live="polite">0 games</p>
+              <div id="synthetic" class="synthetic" hidden>Synthetic test library</div>
+            </div>
+          </div>
+        </div>
+
+        <label class="row search-row" for="search">
+          <svg class="row-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg>
+          <input id="search" type="search" placeholder="Search games by title…" autocomplete="off" spellcheck="false" aria-label="Search games by title" maxlength="80">
+          <button id="search-clear-btn" class="icon-chip" type="button" aria-label="Clear search" hidden>×</button>
+          <kbd id="search-hint" class="kbd-hint" aria-hidden="true">Ctrl+F</kbd>
+        </label>
+
+        <div class="toolbar-actions" role="toolbar" aria-label="Workspace controls">
+          <button id="toolbar-sort" class="tool-btn" type="button" title="Cycle sort order (S)">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16M3.5 16.5 7 20l3.5-3.5M17 20V4m-3.5 3.5L17 4l3.5 3.5"/></svg>
+            <span id="toolbar-sort-label">Recent</span>
+          </button>
+
+          <div class="segmented" role="group" aria-label="View layout">
+            <button id="view-grid-btn" class="seg-btn active" type="button" aria-pressed="true" title="Poster grid view (G)">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="1.2"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.2"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.2"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.2"/></svg>
+              <span>Grid</span>
+            </button>
+            <button id="view-list-btn" class="seg-btn" type="button" aria-pressed="false" title="Compact list view (G)">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h12M8 12h12M8 18h12"/><circle cx="4.5" cy="6" r="1.2" fill="currentColor"/><circle cx="4.5" cy="12" r="1.2" fill="currentColor"/><circle cx="4.5" cy="18" r="1.2" fill="currentColor"/></svg>
+              <span>List</span>
+            </button>
+          </div>
+
+          <button id="toggle-inspector" class="tool-btn active" type="button" aria-pressed="true" title="Toggle inspector panel (])">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/></svg>
+            <span>Inspector</span>
+          </button>
+
+          <button id="toolbar-scan" class="tool-btn" type="button" title="Scan installed store libraries (R)">
+            <svg id="scan-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg>
+            <span id="toolbar-scan-label">Scan stores</span>
+          </button>
+
+          <button id="toolbar-add" class="tool-btn primary" type="button" title="Add HTML game or custom program (Ctrl+O)">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+            <span>Add game</span>
+          </button>
+        </div>
       </header>
 
-      <aside id="sidebar" class="sidebar" aria-label="Library">
-        <label class="row search-row" for="search">
-          <svg class="row-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="6"/><path d="m14.5 14.5 5.5 5.5"/></svg>
-          <input id="search" type="search" placeholder="Search games" autocomplete="off" spellcheck="false" aria-label="Search games by title" maxlength="80">
-        </label>
-        <nav id="filters" class="filters" aria-label="Filters"></nav>
-        <div class="side-scroll" aria-hidden="true"><span class="up">▲</span><span class="down">▼</span></div>
-        <div class="side-bottom">
-          <button id="add-game" class="row" type="button" aria-label="Add a game">
-            <svg class="row-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span class="row-label">Add game</span>
-          </button>
-          <button id="settings" class="row" type="button" aria-label="Settings">
-            <svg class="row-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M10.3 3h3.4l.5 2.6 1.9.8 2.2-1.5 2.4 2.4-1.5 2.2.8 1.9 2.6.5v3.4l-2.6.5-.8 1.9 1.5 2.2-2.4 2.4-2.2-1.5-1.9.8-.5 2.6h-3.4l-.5-2.6-1.9-.8-2.2 1.5-2.4-2.4 1.5-2.2-.8-1.9L3 13.7v-3.4l2.6-.5.8-1.9-1.5-2.2 2.4-2.4 2.2 1.5 1.9-.8z"/><circle cx="12" cy="12" r="3.2"/></svg><span class="row-label">Settings</span>
-          </button>
-          <button id="power" class="row" type="button" aria-label="Power: close GameStrike">
-            <svg class="row-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v8"/><path d="M6.3 6.8a8 8 0 1 0 11.4 0"/></svg><span class="row-label">Power</span>
-          </button>
-        </div>
-      </aside>
+      <!-- 3-Pane Resizable Studio Workspace -->
+      <div class="workspace">
+        <aside id="sidebar" class="sidebar" aria-label="Library navigation">
+          <div class="sidebar-section-head">Collections &amp; platforms</div>
+          <nav id="filters" class="filters" aria-label="Filters"></nav>
+          <div class="side-scroll" aria-hidden="true"><span class="up">▲</span><span class="down">▼</span></div>
 
-      <main id="library" class="library" aria-labelledby="view-title">
-        <div id="grid" class="grid" role="listbox" aria-labelledby="view-title"></div>
-        <div id="empty" class="empty" hidden>
-          <img class="empty-mark" src="/mark.svg" alt="">
-          <h2 id="empty-title"></h2>
-          <p id="empty-copy"></p>
-          <button id="empty-action" class="slab primary" type="button"></button>
-        </div>
-      </main>
+          <div class="side-bottom">
+            <button id="add-game" class="row util-row" type="button" aria-label="Add a game">
+              <svg class="row-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+              <span class="row-label">Add game or program…</span>
+            </button>
+            <button id="open-stores" class="row util-row" type="button" aria-label="Configure store libraries">
+              <svg class="row-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M6 7V5.5A1.5 1.5 0 0 1 7.5 4h9A1.5 1.5 0 0 1 18 5.5V7m-13 0 1 12.5A1.5 1.5 0 0 0 7.5 21h9a1.5 1.5 0 0 0 1.5-1.5L19 7"/></svg>
+              <span class="row-label">Store scanners</span>
+            </button>
+            <button id="settings" class="row util-row" type="button" aria-label="Settings">
+              <svg class="row-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.2a1.7 1.7 0 0 0-1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.2a1.7 1.7 0 0 0 1.5-1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3h.1a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.2a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8v.1a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.2a1.7 1.7 0 0 0-1.4 1z"/></svg>
+              <span class="row-label">Preferences</span>
+            </button>
+            <button id="power" class="row util-row" type="button" aria-label="Quit GameStrike">
+              <svg class="row-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v8"/><path d="M6.3 6.8a8 8 0 1 0 11.4 0"/></svg>
+              <span class="row-label">Quit</span>
+            </button>
+          </div>
+        </aside>
 
-      <!-- Game detail: the cover in its cradle (WebGL, or this CSS stand-in), actions on the left, and
-           the info panel. Saves replaces the info panel. -->
+        <div id="left-splitter" class="splitter" role="separator" aria-orientation="vertical" aria-label="Resize navigation panel" tabindex="0"></div>
+
+        <main id="library" class="library" aria-labelledby="view-title">
+          <div id="workspace-banners" class="banners">
+            <div id="scan-banner" class="banner info-banner" role="status" hidden>
+              <span class="pulse-dot" aria-hidden="true"></span>
+              <span>Scanning local store manifests (Steam, Epic, EA, Microsoft Store, GOG, Ubisoft, Battle.net)…</span>
+            </div>
+            <div id="problems-banner" class="banner warn-banner" role="alert" hidden>
+              <span id="problems-banner-text">Some folders in the library could not be read.</span>
+              <button id="problems-banner-btn" class="banner-btn" type="button">Inspect folders</button>
+            </div>
+          </div>
+
+          <div id="grid" class="grid" role="listbox" aria-labelledby="view-title"></div>
+
+          <div id="empty" class="empty" hidden>
+            <div class="empty-card">
+              <img class="empty-mark" src="/icon.svg" alt="">
+              <h2 id="empty-title">No games in this view</h2>
+              <p id="empty-copy">Import a local HTML or ZIP game, add a desktop executable, or scan your installed PC store libraries.</p>
+              <div class="empty-actions">
+                <button id="empty-action" class="slab primary" type="button">Add a game</button>
+                <button id="empty-scan" class="slab" type="button">Scan installed stores</button>
+              </div>
+            </div>
+          </div>
+        </main>
+
+        <div id="right-splitter" class="splitter" role="separator" aria-orientation="vertical" aria-label="Resize inspector panel" tabindex="0"></div>
+
+        <aside id="inspector" class="inspector" aria-label="Selected game inspector">
+          <div id="inspector-content" class="inspector-content">
+            <div class="insp-hero">
+              <div id="insp-art" class="insp-art"></div>
+              <div class="insp-meta-head">
+                <div class="insp-pill-row">
+                  <span id="insp-kicker" class="insp-origin-pill">Local HTML</span>
+                  <span id="insp-status-pill" class="insp-status-pill">Ready</span>
+                </div>
+                <h2 id="insp-title" class="insp-title">Select a game</h2>
+              </div>
+            </div>
+
+            <div class="insp-cta-group">
+              <button id="insp-play" class="slab primary full-btn" type="button">Play offline</button>
+              <div class="insp-sub-actions">
+                <button id="insp-network" class="slab compact-btn" type="button">With network…</button>
+                <button id="insp-folder" class="slab compact-btn" type="button" hidden>Open folder</button>
+                <button id="insp-favorite" class="slab compact-btn" type="button" aria-pressed="false">Favorite</button>
+                <button id="insp-more" class="slab compact-btn" type="button" title="Open full management view (I)">Manage…</button>
+              </div>
+            </div>
+
+            <div class="insp-section">
+              <div class="insp-section-title">Telemetry &amp; runtime</div>
+              <dl id="insp-facts" class="facts insp-facts"></dl>
+            </div>
+
+            <div class="insp-section">
+              <div class="insp-section-title">Quick actions</div>
+              <div class="insp-quick-grid">
+                <button id="insp-cover" class="slab compact-btn" type="button">Set cover…</button>
+                <button id="insp-rename" class="slab compact-btn" type="button">Rename</button>
+                <button id="insp-saves" class="slab compact-btn" type="button">Clear saves…</button>
+                <button id="insp-hide" class="slab compact-btn" type="button" hidden>Hide game</button>
+                <button id="insp-remove" class="slab danger compact-btn" type="button">Remove…</button>
+              </div>
+            </div>
+
+            <p id="insp-note" class="insp-note"></p>
+          </div>
+
+          <div id="inspector-empty" class="inspector-empty" hidden>
+            <img src="/icon.svg" alt="" class="insp-empty-icon">
+            <h3>Workspace ready</h3>
+            <p>Select any title to inspect its launch target, save profile size, play count, and isolation settings.</p>
+            <dl class="insp-spec-list">
+              <div><dt>HTML games</dt><dd>Per-game origin &amp; offline proxy</dd></div>
+              <div><dt>Store catalogs</dt><dd>Read-only local manifest discovery</dd></div>
+              <div><dt>Accounts</dt><dd>None required — 100% local</dd></div>
+            </dl>
+          </div>
+        </aside>
+      </div>
+
+      <!-- Full Game Management Sheet (opened via Manage… / I / right-click / controller menu) -->
       <section id="detail" class="detail" aria-labelledby="detail-title" aria-hidden="true" inert>
-        <div class="detail-list" id="detail-actions">
-          <button id="d-play" class="slab primary" type="button">Play offline</button>
-          <button id="d-network" class="slab" type="button">Play with network…</button>
-          <button id="d-favorite" class="slab" type="button" aria-pressed="false"></button>
-          <button id="d-cover" class="slab" type="button">Set cover image…</button>
-          <button id="d-undo-cover" class="slab" type="button">Undo cover change</button>
-          <button id="d-reset-cover" class="slab" type="button">Use automatic cover</button>
-          <button id="d-source" class="slab" type="button">Set source…</button>
-          <button id="d-rename" class="slab" type="button">Rename</button>
-          <button id="d-saves" class="slab" type="button">Manage saves</button>
-          <button id="d-folder" class="slab" type="button" hidden>Open install folder</button>
-          <button id="d-args" class="slab" type="button" hidden>Edit arguments…</button>
-          <button id="d-workdir" class="slab" type="button" hidden>Set working folder…</button>
-          <button id="d-hide" class="slab" type="button" hidden>Hide game</button>
-          <button id="d-remove-program" class="slab danger" type="button" hidden>Remove program</button>
-          <button id="d-close" class="slab ghost" type="button">Back</button>
-        </div>
-        <div id="cradle-fallback" class="cradle-fallback" aria-hidden="true"><div class="cradle-card"></div></div>
-        <div id="info" class="info">
-          <div class="kicker" id="detail-kicker"></div>
-          <h2 id="detail-title"></h2>
-          <dl id="detail-facts" class="facts"></dl>
-          <p id="detail-note" class="note"></p>
-        </div>
-        <div id="saves" class="info saves" hidden>
-          <div class="kicker">Saves</div>
-          <h2 id="saves-title"></h2>
-          <dl id="saves-facts" class="facts"></dl>
-          <div class="saves-actions">
-            <button id="s-clear" class="slab danger" type="button">Clear saves</button>
-            <button id="s-remove" class="slab danger" type="button">Remove from library</button>
-            <button id="s-back" class="slab ghost" type="button">Back to game</button>
+        <div class="detail-sheet">
+          <div class="detail-list" id="detail-actions">
+            <button id="d-play" class="slab primary" type="button">Play offline</button>
+            <button id="d-network" class="slab" type="button">Play with network…</button>
+            <button id="d-favorite" class="slab" type="button" aria-pressed="false">Add to favorites</button>
+            <button id="d-cover" class="slab" type="button">Set cover image…</button>
+            <button id="d-undo-cover" class="slab" type="button">Undo cover change</button>
+            <button id="d-reset-cover" class="slab" type="button">Use automatic cover</button>
+            <button id="d-source" class="slab" type="button">Set source…</button>
+            <button id="d-rename" class="slab" type="button">Rename</button>
+            <button id="d-saves" class="slab" type="button">Manage saves</button>
+            <button id="d-folder" class="slab" type="button" hidden>Open install folder</button>
+            <button id="d-args" class="slab" type="button" hidden>Edit arguments…</button>
+            <button id="d-workdir" class="slab" type="button" hidden>Set working folder…</button>
+            <button id="d-hide" class="slab" type="button" hidden>Hide game</button>
+            <button id="d-remove-program" class="slab danger" type="button" hidden>Remove program</button>
+            <button id="d-close" class="slab ghost" type="button">Back to library</button>
+          </div>
+
+          <div class="detail-main">
+            <div id="cradle-fallback" class="cradle-fallback" aria-hidden="true"><div class="cradle-card"></div></div>
+            <div id="info" class="info">
+              <div class="kicker" id="detail-kicker"></div>
+              <h2 id="detail-title"></h2>
+              <dl id="detail-facts" class="facts"></dl>
+              <p id="detail-note" class="note"></p>
+            </div>
+            <div id="saves" class="info saves" hidden>
+              <div class="kicker">Save profile</div>
+              <h2 id="saves-title"></h2>
+              <dl id="saves-facts" class="facts"></dl>
+              <div class="saves-actions">
+                <button id="s-clear" class="slab danger" type="button">Clear saves</button>
+                <button id="s-remove" class="slab danger" type="button">Remove from library</button>
+                <button id="s-back" class="slab ghost" type="button">Back to game</button>
+              </div>
+            </div>
           </div>
         </div>
       </section>
 
+      <!-- Bottom Studio Status & Shortcut Bar -->
       <footer class="bottom">
         <div class="now" aria-live="polite">
-          <div id="now-title" class="now-title"></div>
-          <div class="now-status"><svg id="now-icon" class="now-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="8" height="8"/><rect x="13" y="3" width="8" height="8"/><rect x="3" y="13" width="8" height="8"/><rect x="13" y="13" width="8" height="8"/></svg><span id="now-status"></span></div>
+          <div class="now-status">
+            <svg id="now-icon" class="now-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="8" height="8"/><rect x="13" y="3" width="8" height="8"/><rect x="3" y="13" width="8" height="8"/><rect x="13" y="13" width="8" height="8"/></svg>
+            <strong id="now-title" class="now-title"></strong>
+            <span class="now-divider" aria-hidden="true">·</span>
+            <span id="now-status"></span>
+          </div>
         </div>
-        <!-- Prompts for the input in use: ringed controller buttons after pad input, keys after keyboard input. -->
         <div class="prompts" aria-hidden="true">
-          <span class="prompt" data-button="a"><span class="ring a">A</span><kbd class="key" id="key-a">Enter</kbd><span class="prompt-label" id="label-a">Select</span></span>
+          <span class="prompt" data-button="a"><span class="ring a">A</span><kbd class="key" id="key-a">Enter</kbd><span class="prompt-label" id="label-a">Launch</span></span>
           <span class="prompt" data-button="b"><span class="ring b">B</span><kbd class="key" id="key-b">Esc</kbd><span class="prompt-label" id="label-b">Back</span></span>
           <span class="prompt" data-button="x"><span class="ring x">X</span><kbd class="key" id="key-x">Tab</kbd><span class="prompt-label" id="label-x">Filter</span></span>
           <span class="prompt" data-button="y"><span class="ring y">Y</span><kbd class="key" id="key-y">S</kbd><span class="prompt-label" id="label-y">Sort</span></span>
-          <span class="prompt" data-button="menu"><span class="ring menu">≡</span><kbd class="key" id="key-menu">I</kbd><span class="prompt-label" id="label-menu">Details</span></span>
+          <span class="prompt" data-button="menu"><span class="ring menu">≡</span><kbd class="key" id="key-menu">I</kbd><span class="prompt-label" id="label-menu">Manage</span></span>
         </div>
       </footer>
     </div>
   </div>
-  <!-- The tubes that pass in front of the frame (scene.js); it never takes clicks. -->
   <canvas id="scene-front" class="scene-front" aria-hidden="true"></canvas>
 
   <div id="toast" class="toast panel" role="status" aria-live="polite" hidden></div>
@@ -152,36 +292,36 @@
 
   <div id="rename-dialog" class="dialog-backdrop" hidden>
     <form id="rename-form" class="dialog panel" role="dialog" aria-modal="true" aria-labelledby="rename-title">
-      <div class="kicker">Rename</div>
+      <div class="kicker">Rename title</div>
       <h2 id="rename-title">Rename game</h2>
-      <label class="field" for="rename-input"><span>Title</span><input id="rename-input" maxlength="80" autocomplete="off" spellcheck="false" required></label>
+      <label class="field" for="rename-input"><span>Display title</span><input id="rename-input" maxlength="80" autocomplete="off" spellcheck="false" required></label>
       <p id="rename-error" class="field-error" role="alert" hidden>Enter a title with 1 to 80 characters.</p>
       <div class="dialog-actions">
         <button id="rename-cancel" class="slab" type="button">Cancel</button>
-        <button id="rename-save" class="slab primary" type="submit">Save</button>
+        <button id="rename-save" class="slab primary" type="submit">Save changes</button>
       </div>
     </form>
   </div>
 
   <div id="source-dialog" class="dialog-backdrop" hidden>
     <form id="source-form" class="dialog panel" role="dialog" aria-modal="true" aria-labelledby="source-title" aria-describedby="source-copy">
-      <div class="kicker">Source</div>
+      <div class="kicker">Collection tag</div>
       <h2 id="source-title">Where is this game from?</h2>
-      <p id="source-copy" class="small">Optional. For example itch.io, Newgrounds, or a friend's name. Games with the same source get their own row in the sidebar. Leave it empty to remove it.</p>
-      <label class="field" for="source-input"><span>Source</span><input id="source-input" maxlength="32" autocomplete="off" spellcheck="false"></label>
+      <p id="source-copy" class="small">Optional source label (for example itch.io, Newgrounds, or Game Jam). Games sharing a source receive a dedicated filter in the left rail.</p>
+      <label class="field" for="source-input"><span>Source label</span><input id="source-input" maxlength="32" autocomplete="off" spellcheck="false"></label>
       <p id="source-error" class="field-error" role="alert" hidden>Use up to 32 characters.</p>
       <div class="dialog-actions">
         <button id="source-cancel" class="slab" type="button">Cancel</button>
-        <button id="source-save" class="slab primary" type="submit">Save</button>
+        <button id="source-save" class="slab primary" type="submit">Save source</button>
       </div>
     </form>
   </div>
 
   <div id="reset-dialog" class="dialog-backdrop" hidden>
     <section class="dialog panel" role="dialog" aria-modal="true" aria-labelledby="reset-title" aria-describedby="reset-copy">
-      <div class="kicker">Clear saves</div>
+      <div class="kicker">Clear save data</div>
       <h2 id="reset-title">Clear saves?</h2>
-      <p id="reset-copy">This deletes the game's local storage, IndexedDB, and cookies on this computer. The game itself stays in your library.</p>
+      <p id="reset-copy">This deletes the game's isolated localStorage, IndexedDB, and cookies on this PC. The game files remain in your library.</p>
       <div class="dialog-actions">
         <button id="reset-cancel" class="slab" type="button">Keep saves</button>
         <button id="reset-confirm" class="slab danger-solid" type="button">Clear saves</button>
@@ -191,77 +331,77 @@
 
   <div id="remove-dialog" class="dialog-backdrop" hidden>
     <section class="dialog panel" role="dialog" aria-modal="true" aria-labelledby="remove-title" aria-describedby="remove-copy">
-      <div class="kicker">Remove</div>
+      <div class="kicker">Remove from library</div>
       <h2 id="remove-title">Remove game?</h2>
-      <p id="remove-copy">GameStrike deletes its copy of the game files. Your original download is not touched.</p>
-      <label class="check" id="remove-keep-row" for="remove-keep"><input id="remove-keep" type="checkbox" checked><span>Keep saves, so adding the same file again restores them</span></label>
+      <p id="remove-copy">GameStrike deletes its library copy of the game files. Your original download is never touched.</p>
+      <label class="check" id="remove-keep-row" for="remove-keep"><input id="remove-keep" type="checkbox" checked><span>Keep save profile so re-importing the same file restores progress</span></label>
       <div class="dialog-actions">
         <button id="remove-cancel" class="slab" type="button">Cancel</button>
-        <button id="remove-confirm" class="slab danger-solid" type="button">Remove</button>
+        <button id="remove-confirm" class="slab danger-solid" type="button">Remove game</button>
       </div>
     </section>
   </div>
 
   <div id="settings-dialog" class="dialog-backdrop" hidden>
     <section class="dialog panel" role="dialog" aria-modal="true" aria-labelledby="settings-title">
-      <div class="kicker">System</div>
-      <h2 id="settings-title">Settings</h2>
+      <div class="kicker">Workspace</div>
+      <h2 id="settings-title">Preferences</h2>
       <div class="dialog-actions stacked">
-        <button id="settings-stores" class="slab" type="button">Store libraries…</button>
-        <button id="settings-sound" class="slab" type="button" aria-pressed="true"></button>
+        <button id="settings-stores" class="slab" type="button">Configure store scanners…</button>
+        <button id="settings-sound" class="slab" type="button" aria-pressed="true">Interface sounds: On</button>
         <button id="settings-problems" class="slab" type="button" hidden></button>
         <button id="settings-about" class="slab" type="button">About GameStrike</button>
-        <button id="settings-close" class="slab ghost" type="button">Back</button>
+        <button id="settings-close" class="slab ghost" type="button">Close</button>
       </div>
     </section>
   </div>
 
   <div id="add-dialog" class="dialog-backdrop" hidden>
     <section class="dialog panel" role="dialog" aria-modal="true" aria-labelledby="add-title">
-      <div class="kicker">Add game</div>
-      <h2 id="add-title">Add to your collection</h2>
+      <div class="kicker">Import &amp; discovery</div>
+      <h2 id="add-title">Add to your library</h2>
       <div class="dialog-actions stacked">
-        <button id="add-program" class="slab primary" type="button">Add a program or shortcut…</button>
-        <button id="add-html" class="slab" type="button">Add an HTML game…</button>
-        <button id="add-refresh" class="slab" type="button">Refresh store libraries</button>
-        <button id="add-close" class="slab ghost" type="button">Back</button>
+        <button id="add-program" class="slab primary" type="button">Add a desktop game or shortcut (.exe, .lnk)…</button>
+        <button id="add-html" class="slab" type="button">Import a local HTML or ZIP game…</button>
+        <button id="add-refresh" class="slab" type="button">Rescan installed PC store libraries</button>
+        <button id="add-close" class="slab ghost" type="button">Cancel</button>
       </div>
-      <p class="small">Store games appear by themselves: GameStrike reads what Steam, Epic Games, the EA app, the Microsoft Store, GOG Galaxy, Ubisoft Connect, and Battle.net have installed on this computer, without signing in.</p>
+      <p class="small">Store titles are discovered automatically from local Steam, Epic Games, EA app, Microsoft Store, GOG Galaxy, Ubisoft Connect, and Battle.net manifests without signing in.</p>
     </section>
   </div>
 
   <div id="stores-dialog" class="dialog-backdrop" hidden>
     <section class="dialog panel" role="dialog" aria-modal="true" aria-labelledby="stores-title">
-      <div class="kicker">System</div>
-      <h2 id="stores-title">Store libraries</h2>
-      <p class="small">GameStrike only reads what each launcher has installed on this computer. It never signs in, reads passwords, or changes the launchers' files. Turned-off stores are not scanned or shown.</p>
+      <div class="kicker">Local discovery</div>
+      <h2 id="stores-title">Store scanners</h2>
+      <p class="small">GameStrike reads local launcher install manifests read-only. It never signs into accounts, reads credentials, or modifies store folders. Disabled scanners are hidden from your sidebar.</p>
       <div id="stores-list" class="dialog-actions stacked"></div>
       <div class="dialog-actions">
-        <button id="stores-refresh" class="slab primary" type="button">Refresh now</button>
-        <button id="stores-close" class="slab ghost" type="button">Back</button>
+        <button id="stores-refresh" class="slab primary" type="button">Scan enabled stores</button>
+        <button id="stores-close" class="slab ghost" type="button">Done</button>
       </div>
     </section>
   </div>
 
   <div id="args-dialog" class="dialog-backdrop" hidden>
     <form id="args-form" class="dialog panel" role="dialog" aria-modal="true" aria-labelledby="args-title">
-      <div class="kicker">Custom program</div>
-      <h2 id="args-title">Arguments</h2>
-      <p class="small">Passed to the program as separate arguments, never through a shell. Quote an argument that contains spaces.</p>
+      <div class="kicker">Custom executable</div>
+      <h2 id="args-title">Launch arguments</h2>
+      <p class="small">Arguments are passed directly as an argv list — never evaluated through a command shell. Wrap arguments containing spaces in quotes.</p>
       <label class="field" for="args-input"><span>Arguments</span><input id="args-input" maxlength="600" autocomplete="off" spellcheck="false"></label>
       <p id="args-error" class="field-error" role="alert" hidden>Use up to 600 characters.</p>
       <div class="dialog-actions">
         <button id="args-cancel" class="slab" type="button">Cancel</button>
-        <button id="args-save" class="slab primary" type="submit">Save</button>
+        <button id="args-save" class="slab primary" type="submit">Save arguments</button>
       </div>
     </form>
   </div>
 
   <div id="problems-dialog" class="dialog-backdrop" hidden>
     <section class="dialog panel" role="dialog" aria-modal="true" aria-labelledby="problems-title">
-      <div class="kicker">Library check</div>
-      <h2 id="problems-title">Some folders could not be read</h2>
-      <p>These folders in the library are not valid games. GameStrike leaves them untouched.</p>
+      <div class="kicker">Library diagnostics</div>
+      <h2 id="problems-title">Unreadable library folders</h2>
+      <p>These folders inside the library directory did not contain a valid GameStrike manifest and were left untouched:</p>
       <ul id="problems-list" class="problems"></ul>
       <div class="dialog-actions"><button id="problems-close" class="slab" type="button">Close</button></div>
     </section>
@@ -269,12 +409,12 @@
 
   <div id="about-dialog" class="dialog-backdrop" hidden>
     <section class="dialog panel about" role="dialog" aria-modal="true" aria-labelledby="about-title">
-      <img class="about-mark" src="/mark.svg" alt="">
+      <img class="about-mark" src="/icon.svg" alt="">
       <h2 id="about-title">GameStrike</h2>
-      <p>A local library for the HTML games you keep. Games run in their own player window with their own saves, offline unless you allow network access.</p>
+      <p>Local-first universal PC game library and isolated offline HTML5 game player.</p>
       <div class="publisher"><span>Published by</span><img src="/pwds.svg" alt="PWDS"></div>
-      <p class="small">No account, no uploads. Imported games are not checked for safety; offline mode blocks their network requests but is not an operating-system sandbox. The look is an original homage to early-2000s console dashboards and uses no console maker's logos, fonts, or sounds. Fonts: Nova Square, Rajdhani, and Share Tech Mono (SIL Open Font License 1.1). 3D: three.js (MIT).</p>
-      <div class="dialog-actions"><button id="close-about" class="slab" type="button">Back</button></div>
+      <p class="small">Zero accounts, zero telemetry, zero uploads. Imported HTML games run inside a dedicated <code>gamestrike-player</code> process with per-game origins and offline network blocking, though WebView isolation is not an OS kernel sandbox.</p>
+      <div class="dialog-actions"><button id="close-about" class="slab primary" type="button">Close</button></div>
     </section>
   </div>
 </body>

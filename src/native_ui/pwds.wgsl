@@ -113,7 +113,7 @@ fn dome(uv: vec2<f32>) -> vec3<f32> {
     let line = 1.0-min(min(min(cell.x/width.x,cell.y/width.y),diagonal),1.0);
     let warm = exp(-length((uv-vec2(0.16,0.15))*vec2(1.2,1.0))*2.2);
     let vignette = 1.0-smoothstep(0.25,0.85,length(xy));
-    return vec3(0.009,0.004,0.003) + vec3(0.34,0.085,0.012)*line*u.assembly.y*(0.30+warm)*vignette;
+    return vec3(0.014,0.017,0.023) + vec3(0.28,0.095,0.018)*line*u.assembly.y*(0.24+warm)*vignette;
 }
 fn ignition(uv: vec2<f32>) -> vec3<f32> {
     let t = u.viewport_time.w;
