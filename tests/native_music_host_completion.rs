@@ -240,7 +240,7 @@ fn skipped_middle_junk_and_trailing_bytes_remain_unverified() {
 }
 
 #[test]
-fn skipped_id3_prefix_and_xing_info_frames_do_not_receive_false_completion() {
+fn validated_id3_prefix_completes_but_skipped_xing_info_still_fails_closed() {
     let _guard = serial();
     // ID3v2.4: a 13-byte tag body containing one complete TIT2 frame. The
     // frame has a 3-byte UTF-8 body (encoding byte, title "A", terminator).
@@ -252,7 +252,10 @@ fn skipped_id3_prefix_and_xing_info_frames_do_not_receive_false_completion() {
     let mut info = frame(9, false);
     info[36..40].copy_from_slice(b"Xing"); // Side information ends at byte 36.
     info.extend(raw_mp3());
-    for (name, bytes) in [("ID3 title prefix", tagged), ("Xing info frame", info)] {
+    for (name, bytes, clean) in [
+        ("ID3 title prefix", tagged, true),
+        ("Xing info frame", info, false),
+    ] {
         let mut fixture = Fixture::new();
         let mut decoder = fixture.decoder(bytes);
         let (pcm, result) = fixture.collect(&mut decoder);
@@ -261,10 +264,14 @@ fn skipped_id3_prefix_and_xing_info_frames_do_not_receive_false_completion() {
             3 * 1152,
             "{name} must decode its audio frames: {result:?}"
         );
-        assert!(
-            matches!(&result, Err(error) if error.contains("byte coverage")),
-            "{name} must fail closed for skipped bytes: {result:?}"
-        );
+        if clean {
+            assert_eq!(result, Ok(()), "{name} must preserve clean completion");
+        } else {
+            assert!(
+                matches!(&result, Err(error) if error.contains("byte coverage")),
+                "{name} must fail closed for skipped bytes: {result:?}"
+            );
+        }
         decoder.release();
         wait_workers();
     }

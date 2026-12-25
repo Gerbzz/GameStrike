@@ -1,6 +1,7 @@
 //! Incremental local-file decoding with Symphonia 0.5.5.
-//! Contiguous raw MP3 completion uses exact successfully decoded packet-byte
-//! coverage, not estimated duration. Skipped tags/info/junk remain fail-closed.
+//! MP3 completion uses exact successfully decoded packet-byte coverage inside
+//! a validated audio interval, not estimated duration. Unaccounted info/junk
+//! and unsupported metadata remain fail-closed.
 //! The proof depends on the pinned demuxer's forward, disjoint packets.
 //! Lexical path checks do not attest mounted/reparse storage provenance.
 
@@ -30,6 +31,8 @@ use symphonia::core::{
     meta::{Limit, MetadataOptions},
     probe::Hint,
 };
+
+mod mp3;
 
 pub const MAX_PACKET_BYTES: usize = 1024 * 1024;
 pub const MAX_DECODED_FRAMES: usize = 65_536;
@@ -489,7 +492,7 @@ fn read_at<const N: usize>(source: &mut GuardedSource, position: u64) -> Result<
     Ok(bytes)
 }
 
-fn preflight(source: &mut GuardedSource) -> Result<(), String> {
+fn preflight(source: &mut GuardedSource) -> Result<Option<mp3::Bounds>, String> {
     let head = read_at::<12>(source, 0)?;
     if &head[..4] == b"RIFF" && &head[8..] == b"WAVE" {
         let riff_end = u64::from(u32::from_le_bytes(head[4..8].try_into().unwrap())) + 8;
@@ -516,7 +519,7 @@ fn preflight(source: &mut GuardedSource) -> Result<(), String> {
                 source
                     .seek(SeekFrom::Start(0))
                     .map_err(|error| error.to_string())?;
-                return Ok(());
+                return Ok(None);
             }
             if length > MAX_PACKET_BYTES as u64 || end > MAX_PACKET_BYTES as u64 {
                 return Err("WAV header/metadata exceeds decoder bound".into());
@@ -575,29 +578,15 @@ fn preflight(source: &mut GuardedSource) -> Result<(), String> {
                 source
                     .seek(SeekFrom::Start(0))
                     .map_err(|error| error.to_string())?;
-                return Ok(());
+                return Ok(None);
             }
         }
         return Err("FLAC metadata count exceeds decoder bound".into());
     }
-    if &head[..3] == b"ID3" {
-        if head[6..10].iter().any(|byte| byte & 0x80 != 0) {
-            return Err("invalid ID3 length".into());
-        }
-        let length = head[6..10]
-            .iter()
-            .fold(0_u64, |length, byte| (length << 7) | u64::from(*byte))
-            + 10;
-        if length > MAX_PACKET_BYTES as u64 || length > source.length {
-            return Err("ID3 metadata is oversized or truncated".into());
-        }
-    } else if head[0] != 0xff || head[1] & 0xe0 != 0xe0 {
+    if &head[..3] != b"ID3" && (head[0] != 0xff || head[1] & 0xe0 != 0xe0) {
         return Err("unsupported local audio container; expected WAV, FLAC or MP3".into());
     }
-    source
-        .seek(SeekFrom::Start(0))
-        .map_err(|error| error.to_string())?;
-    Ok(())
+    mp3::inspect(source)
 }
 
 fn validate_parameters(parameters: &CodecParameters) -> Result<(u32, Channels), String> {
@@ -655,11 +644,14 @@ struct Engine {
 impl Engine {
     fn open(source: Source, control: Arc<Control>) -> Result<Self, String> {
         let mut source = GuardedSource::new(source, control.clone())?;
-        preflight(&mut source)?;
-        let source_byte_len = source.length;
         control
             .read_remaining
-            .store(MAX_PACKET_BYTES, Ordering::SeqCst);
+            .store(MAX_PACKET_BYTES + SOURCE_BUFFER_BYTES, Ordering::SeqCst);
+        let bounds = preflight(&mut source)?;
+        let source_byte_len = bounds.as_ref().map_or(source.length, mp3::Bounds::len);
+        control
+            .read_remaining
+            .store(MAX_PACKET_BYTES + SOURCE_BUFFER_BYTES, Ordering::SeqCst);
         let stream = MediaSourceStream::new(
             Box::new(source),
             MediaSourceStreamOptions {
@@ -670,6 +662,19 @@ impl Engine {
             limit_metadata_bytes: Limit::Maximum(64 * 1024),
             limit_visual_bytes: Limit::Maximum(0),
         };
+        let stream = if let Some(bounds) = bounds {
+            MediaSourceStream::new(
+                Box::new(mp3::window(stream, bounds, &metadata, control.clone())?),
+                MediaSourceStreamOptions {
+                    buffer_len: SOURCE_BUFFER_BYTES,
+                },
+            )
+        } else {
+            stream
+        };
+        control
+            .read_remaining
+            .store(MAX_PACKET_BYTES, Ordering::SeqCst);
         let probed = symphonia::default::get_probe()
             .format(
                 &Hint::new(),
