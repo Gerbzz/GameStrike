@@ -2,17 +2,26 @@ name: Release Windows x64
 
 on:
   workflow_dispatch:
+    inputs:
+      require_signed:
+        description: 'Fail the build if Azure Artifact Signing is not configured'
+        required: false
+        type: boolean
+        default: false
   push:
     tags:
       - 'v*'
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   release-windows:
     name: Build and package GameStrike (windows-x64)
     runs-on: windows-latest
+    permissions:
+      contents: read
+      id-token: write
     defaults:
       run:
         shell: pwsh
@@ -23,6 +32,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - name: Install Rust toolchain (MSVC x64)
         uses: dtolnay/rust-toolchain@stable
@@ -119,16 +130,139 @@ jobs:
             Remove-Item -Recurse -Force $smokeLib -ErrorAction SilentlyContinue
           }
 
-      - name: Stage GameStrike-windows-x64.zip and build-manifest.json
+      - name: Stage GameStrike portable bundle
         run: |
           $ErrorActionPreference = 'Stop'
           $binDir = Join-Path 'target' "$env:TARGET\release"
           $dist = 'dist'
           $stage = Join-Path 'target' 'windows-x64-stage'
-          $archiveName = 'GameStrike-windows-x64.zip'
 
           Remove-Item -Recurse -Force $stage, $dist -ErrorAction SilentlyContinue
           New-Item -ItemType Directory -Force -Path $stage, $dist | Out-Null
+
+          # Stage primary launcher, required sibling isolated player, native desktop binary, and CLI.
+          # CLI is staged as gamestrike-cli.exe so PWDS-Strike-Launcher resolves binary_name
+          # (gamestrike-launcher.exe) rather than mistaking the headless CLI for the GUI entry point.
+          Copy-Item -LiteralPath (Join-Path $binDir 'gamestrike-launcher.exe') -Destination (Join-Path $stage 'gamestrike-launcher.exe')
+          Copy-Item -LiteralPath (Join-Path $binDir 'gamestrike-player.exe') -Destination (Join-Path $stage 'gamestrike-player.exe')
+          Copy-Item -LiteralPath (Join-Path $binDir 'gamestrike-desktop.exe') -Destination (Join-Path $stage 'gamestrike-desktop.exe')
+          Copy-Item -LiteralPath (Join-Path $binDir 'gamestrike.exe') -Destination (Join-Path $stage 'gamestrike-cli.exe')
+
+          foreach ($doc in @('strike-app.json', 'README.md', 'PROJECT.md', 'THIRD_PARTY_NOTICES.md')) {
+            if (Test-Path -LiteralPath $doc) {
+              Copy-Item -LiteralPath $doc -Destination $stage
+            }
+          }
+
+      - name: Check Windows signing configuration
+        id: sign_cfg
+        env:
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
+          AZURE_SIGNING_ENDPOINT: ${{ vars.AZURE_SIGNING_ENDPOINT || secrets.AZURE_SIGNING_ENDPOINT }}
+          AZURE_SIGNING_ACCOUNT: ${{ vars.AZURE_SIGNING_ACCOUNT || secrets.AZURE_SIGNING_ACCOUNT }}
+          AZURE_CERT_PROFILE: ${{ vars.AZURE_CERT_PROFILE || secrets.AZURE_CERT_PROFILE }}
+          REQUIRE_SIGNED: ${{ github.event.inputs.require_signed }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $clientId = "$env:AZURE_CLIENT_ID".Trim()
+          $tenantId = "$env:AZURE_TENANT_ID".Trim()
+          $clientSecret = "$env:AZURE_CLIENT_SECRET".Trim()
+          $endpoint = "$env:AZURE_SIGNING_ENDPOINT".Trim()
+          $account = "$env:AZURE_SIGNING_ACCOUNT".Trim()
+          $certProfile = "$env:AZURE_CERT_PROFILE".Trim()
+          $requireSigned = ("$env:REQUIRE_SIGNED".Trim().ToLowerInvariant() -eq 'true')
+
+          $hasCreds = ($clientId -ne '') -and ($tenantId -ne '') -and ($endpoint -ne '') -and ($account -ne '') -and ($certProfile -ne '')
+          $useOidc = ($clientSecret -eq '')
+
+          if ($hasCreds) {
+            "enabled=true" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+            "use_oidc=$($useOidc.ToString().ToLowerInvariant())" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+            "endpoint=$endpoint" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+            "account=$account" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+            "profile=$certProfile" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+            $mode = if ($useOidc) { 'OIDC' } else { 'Service Principal' }
+            Write-Host "Azure Artifact Signing enabled ($mode): account=$account profile=$certProfile endpoint=$endpoint"
+          } else {
+            "enabled=false" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+            "use_oidc=false" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+            "endpoint=" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+            "account=" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+            "profile=" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+            if ($requireSigned) {
+              throw 'Azure Artifact Signing is required (require_signed=true) but required AZURE_* secrets/vars are not configured.'
+            }
+            Write-Host '::warning::Azure Artifact Signing not configured; building unsigned release artifacts.'
+          }
+
+      - name: Azure Login (OIDC)
+        if: steps.sign_cfg.outputs.enabled == 'true' && steps.sign_cfg.outputs.use_oidc == 'true'
+        uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+          allow-no-subscriptions: ${{ secrets.AZURE_SUBSCRIPTION_ID == '' }}
+
+      - name: Sign staged Windows binaries (OIDC)
+        if: steps.sign_cfg.outputs.enabled == 'true' && steps.sign_cfg.outputs.use_oidc == 'true'
+        uses: azure/artifact-signing-action@v2
+        with:
+          endpoint: ${{ steps.sign_cfg.outputs.endpoint || vars.AZURE_SIGNING_ENDPOINT || secrets.AZURE_SIGNING_ENDPOINT }}
+          signing-account-name: ${{ steps.sign_cfg.outputs.account || vars.AZURE_SIGNING_ACCOUNT || secrets.AZURE_SIGNING_ACCOUNT }}
+          certificate-profile-name: ${{ steps.sign_cfg.outputs.profile || vars.AZURE_CERT_PROFILE || secrets.AZURE_CERT_PROFILE }}
+          files-folder: ${{ github.workspace }}\target\windows-x64-stage
+          files-folder-filter: 'exe,msi'
+          files-folder-recurse: true
+          file-digest: 'SHA256'
+          timestamp-rfc3161: 'http://timestamp.acs.microsoft.com'
+          timestamp-digest: 'SHA256'
+
+      - name: Sign staged Windows binaries (Service Principal)
+        if: steps.sign_cfg.outputs.enabled == 'true' && steps.sign_cfg.outputs.use_oidc != 'true'
+        uses: azure/artifact-signing-action@v2
+        with:
+          azure-tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          azure-client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          azure-client-secret: ${{ secrets.AZURE_CLIENT_SECRET }}
+          endpoint: ${{ steps.sign_cfg.outputs.endpoint || vars.AZURE_SIGNING_ENDPOINT || secrets.AZURE_SIGNING_ENDPOINT }}
+          signing-account-name: ${{ steps.sign_cfg.outputs.account || vars.AZURE_SIGNING_ACCOUNT || secrets.AZURE_SIGNING_ACCOUNT }}
+          certificate-profile-name: ${{ steps.sign_cfg.outputs.profile || vars.AZURE_CERT_PROFILE || secrets.AZURE_CERT_PROFILE }}
+          files-folder: ${{ github.workspace }}\target\windows-x64-stage
+          files-folder-filter: 'exe,msi'
+          files-folder-recurse: true
+          file-digest: 'SHA256'
+          timestamp-rfc3161: 'http://timestamp.acs.microsoft.com'
+          timestamp-digest: 'SHA256'
+
+      - name: Verify Authenticode signatures
+        if: steps.sign_cfg.outputs.enabled == 'true'
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $stage = Join-Path $PWD 'target\windows-x64-stage'
+          $binaries = @(Get-ChildItem -LiteralPath $stage -Recurse -File | Where-Object { $_.Extension -in @('.exe', '.msi') })
+          if ($binaries.Count -eq 0) {
+            throw "No .exe or .msi files found to verify in $stage"
+          }
+          foreach ($f in $binaries) {
+            $sig = Get-AuthenticodeSignature -LiteralPath $f.FullName
+            if ($sig.Status -ne 'Valid') {
+              throw "Authenticode signature invalid for $($f.FullName): Status=$($sig.Status) ($($sig.StatusMessage))"
+            }
+            Write-Host "Verified Authenticode signature: $($f.Name) -> $($sig.Status) ($($sig.SignerCertificate.Subject))"
+          }
+
+      - name: Write build-manifest.json, package GameStrike-windows-x64.zip, and write SHA256SUMS.txt
+        env:
+          SIGNING_ENABLED: ${{ steps.sign_cfg.outputs.enabled }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $dist = 'dist'
+          $stage = Join-Path 'target' 'windows-x64-stage'
+          $archiveName = 'GameStrike-windows-x64.zip'
+          $signingEnabled = ($env:SIGNING_ENABLED -eq 'true')
 
           $version = ''
           if ($env:GITHUB_REF -match '^refs/tags/v(.+)$') {
@@ -148,20 +282,6 @@ jobs:
           }
           if (-not $version) { throw 'Could not determine release version from tag or Cargo.toml [package]' }
           $commit = (git rev-parse HEAD).Trim()
-
-          # Stage primary launcher, required sibling isolated player, native desktop binary, and CLI.
-          # CLI is staged as gamestrike-cli.exe so PWDS-Strike-Launcher resolves binary_name
-          # (gamestrike-launcher.exe) rather than mistaking the headless CLI for the GUI entry point.
-          Copy-Item -LiteralPath (Join-Path $binDir 'gamestrike-launcher.exe') -Destination (Join-Path $stage 'gamestrike-launcher.exe')
-          Copy-Item -LiteralPath (Join-Path $binDir 'gamestrike-player.exe') -Destination (Join-Path $stage 'gamestrike-player.exe')
-          Copy-Item -LiteralPath (Join-Path $binDir 'gamestrike-desktop.exe') -Destination (Join-Path $stage 'gamestrike-desktop.exe')
-          Copy-Item -LiteralPath (Join-Path $binDir 'gamestrike.exe') -Destination (Join-Path $stage 'gamestrike-cli.exe')
-
-          foreach ($doc in @('strike-app.json', 'README.md', 'PROJECT.md', 'THIRD_PARTY_NOTICES.md')) {
-            if (Test-Path -LiteralPath $doc) {
-              Copy-Item -LiteralPath $doc -Destination $stage
-            }
-          }
 
           $binaries = @()
           foreach ($exeName in @('gamestrike-launcher.exe', 'gamestrike-player.exe', 'gamestrike-desktop.exe', 'gamestrike-cli.exe')) {
@@ -191,6 +311,7 @@ jobs:
             native_desktop_binary_name = 'gamestrike-desktop.exe'
             cli_binary_name            = 'gamestrike-cli.exe'
             archive                    = $archiveName
+            signed                     = $signingEnabled
             built_at_utc               = $builtAt
             binaries                   = $binaries
             checksums                  = $checksums
@@ -214,6 +335,7 @@ jobs:
             native_desktop_binary_name = 'gamestrike-desktop.exe'
             cli_binary_name            = 'gamestrike-cli.exe'
             archive                    = $archiveName
+            signed                     = $signingEnabled
             sha256                     = $zipHash
             archive_sha256             = $zipHash
             size                       = $zipSize
@@ -262,8 +384,21 @@ jobs:
             dist/SHA256SUMS.txt
           if-no-files-found: error
 
+  publish-release:
+    name: Publish GitHub Release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: release-windows
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download Windows x64 release artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: GameStrike-windows-x64
+          path: dist
+
       - name: Publish GitHub Release
-        if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
           generate_release_notes: true
