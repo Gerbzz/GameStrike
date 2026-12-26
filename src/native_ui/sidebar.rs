@@ -51,6 +51,7 @@ impl GameFilter {
 #[derive(Default)]
 pub struct GamesSidebar {
     pub filter: GameFilter,
+    focused_provider: Option<Store>,
 }
 
 impl GamesSidebar {
@@ -84,6 +85,7 @@ impl GamesSidebar {
         let gap = (4.0 * scale).max(2.0);
         let heading = (19.0 * scale).max(15.0);
         if rect.height() < (row + gap) * 6.0 + heading * 2.0 {
+            self.focused_provider = None;
             ui.painter().text(
                 rect.center(),
                 Align2::CENTER_CENTER,
@@ -125,10 +127,15 @@ impl GamesSidebar {
             pos2(rect.left(), y),
             pos2(rect.right(), (bottom - gap).max(y)),
         );
+        let previous_focused = self.focused_provider;
+        let mut next_focused = None;
         ui.scope_builder(UiBuilder::new().max_rect(providers), |ui| {
             ui.set_clip_rect(providers.intersect(ui.clip_rect()));
-            ScrollArea::vertical().id_salt("pwds.games.providers").auto_shrink([false, false])
-                .max_height(providers.height()).show(ui, |ui| {
+            ScrollArea::vertical()
+                .id_salt("pwds.games.providers")
+                .auto_shrink([false, false])
+                .max_height(providers.height())
+                .show(ui, |ui| {
                     let provider_gap = (2.0 * scale).max(2.0);
                     ui.spacing_mut().item_spacing.y = provider_gap;
                     let provider_height = ((providers.height() - provider_gap * 7.0) / 8.0)
@@ -154,16 +161,26 @@ impl GamesSidebar {
                         let count_text = if !supported && count == 0 { "WIN".to_owned() } else if !scanner_enabled { "OFF".to_owned() } else { count.to_string() };
                         let response = catalog_control(ui, area, Id::new(("pwds.games.provider", store.key())), filter.label(), &count_text,
                             ControlState { enabled: selectable, selected: self.filter == filter }, scale);
-                        if selectable && response.gained_focus() { response.scroll_to_me(None); }
+                        if selectable && response.has_focus() {
+                            next_focused = Some(store);
+                            // egui's gained_focus() is false for pre-pass request_focus() and
+                            // end-of-pass directional moves, so track focus arrivals per row.
+                            if response.gained_focus() || previous_focused != Some(store) {
+                                response.scroll_to_me(None);
+                            }
+                        }
                         if response.interact_pointer_pos().is_none_or(|point| ui.clip_rect().contains(point))
                             && activated(ui, &response, area, 5.0 * scale, selectable) {
                             self.filter = filter;
                             response.request_focus();
+                            response.scroll_to_me(None);
+                            next_focused = Some(store);
                         }
                         response.on_hover_text(format!("{}\n{}", store.name(), hint));
                     }
                 });
         });
+        self.focused_provider = next_focused;
         y = bottom;
         let html = Rect::from_min_size(pos2(rect.left(), y), vec2(width, row));
         if filter_row(

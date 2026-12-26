@@ -223,29 +223,6 @@ pub(super) fn display_title(p: &Painter, rect: Rect, title: &str, u: f32) {
     }
 }
 
-/// Machined slots: inset black, lower copper reflection and a short orange core.
-pub(super) fn vents(p: &Painter, rect: Rect, u: f32) {
-    for i in 0..9 {
-        let x = rect.left() + i as f32 * rect.width() / 9.0;
-        let slot = Rect::from_min_size(pos2(x, rect.top()), vec2(11.0 * u, rect.height()));
-        polygon(
-            p,
-            &chamfer(slot, [3.0 * u; 4]),
-            Color32::from_rgb(2, 2, 3),
-            Color32::from_rgb(3, 3, 4),
-        );
-        p.line_segment(
-            [slot.left_bottom(), slot.right_bottom()],
-            Stroke::new(u, Color32::from_rgb(105, 44, 11)),
-        );
-        let y = slot.top() + slot.height() * 0.35;
-        p.line_segment(
-            [pos2(x + 3.0 * u, y), pos2(x + 3.0 * u, y + 6.0 * u)],
-            Stroke::new(u, Color32::from_rgb(187, 66, 7)),
-        );
-    }
-}
-
 fn brushed(p: &Painter, points: &[Pos2], u: f32) {
     let top = points.iter().map(|v| v.y).fold(f32::INFINITY, f32::min);
     let bottom = points.iter().map(|v| v.y).fold(f32::NEG_INFINITY, f32::max);
