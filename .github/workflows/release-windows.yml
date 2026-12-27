@@ -27,6 +27,7 @@ jobs:
         shell: pwsh
     env:
       CARGO_TERM_COLOR: always
+      STRIKE_REQUIRE_ICON: '1'
       TARGET: x86_64-pc-windows-msvc
 
     steps:
@@ -114,6 +115,11 @@ jobs:
             }
             Write-Output "OK ${exeName}: x86_64 PE (subsystem $($header.Subsystem))"
           }
+
+          python scripts/verify_branding.py --exe (Join-Path $binDir 'gamestrike-launcher.exe')
+          if ($LASTEXITCODE -ne 0) { throw 'GameStrike branding / PE icon verification failed' }
+          python scripts/verify_branding.py --exe (Join-Path $binDir 'gamestrike-desktop.exe')
+          if ($LASTEXITCODE -ne 0) { throw 'GameStrike desktop PE icon verification failed' }
 
           $smokeLib = Join-Path $env:RUNNER_TEMP "gamestrike-release-smoke-$([guid]::NewGuid().ToString('N'))"
           New-Item -ItemType Directory -Force -Path $smokeLib | Out-Null

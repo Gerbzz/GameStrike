@@ -291,6 +291,14 @@ mod game_player {
                     " · Network allowed"
                 }
             ))
+            .with_window_icon(
+                tao::window::Icon::from_rgba(
+                    include_bytes!("../assets/branding/GameStrike-128.rgba").to_vec(),
+                    128,
+                    128,
+                )
+                .ok(),
+            )
             .with_inner_size(LogicalSize::new(1280.0, 800.0))
             .with_min_inner_size(LogicalSize::new(480.0, 360.0))
             .build(&event_loop)?;

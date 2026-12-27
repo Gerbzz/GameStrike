@@ -1,0 +1,34 @@
+{
+  "app": "GameStrike",
+  "asset": "assets/branding/GameStrike.png",
+  "method": "Approved v2 instant-recognition PWDS Strike logo (polished transparent-corner 512x512 RGBA PNG and 7-size Windows ICO).",
+  "dimensions": [
+    512,
+    512
+  ],
+  "mode": "RGBA",
+  "sha256": "81fb2dc050e7bc5e5ec70e399c696ba1d27b339151a2e1c34d0dbe69373969e3",
+  "git_blob_sha": "d0e64ecd661eab2f936e087bf06b092850dad04f",
+  "decoded_rgba_sha256": "ea5ca9615bbf1a91c647f10446761326250b6e8a2fd4e68c429b351070a08202",
+  "ico": {
+    "path": "assets/branding/GameStrike.ico",
+    "sha256": "fa33c53e4c0ae44fb0ee2db4200bbb1ea90dbbad78df23042ce79ea2ac65ca91",
+    "bytes": 149263,
+    "sizes": [
+      16,
+      24,
+      32,
+      48,
+      64,
+      128,
+      256
+    ]
+  },
+  "rgba_128": {
+    "path": "assets/branding/GameStrike-128.rgba",
+    "sha256": "c92ea9f0e4d1202ab0fe4dfe341d13a58631c050b8d9982309febff32e7db6ba",
+    "bytes": 65536
+  },
+  "pwds_logo_sha256": "b4c19554261c06efca0ee81879bc9cccafbef7fde84e92328354324e39670c18",
+  "pwds_logo_orange_svg_sha256": "7f7558be300ef8b39929b0de7a9f06e324b1ec542703af8115ffbb5acdc6bbae"
+}

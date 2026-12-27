@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/assets/gamestrike-approved-icon.svg" alt="GameStrike mark: a game cartridge with a pixel character and an offset library bar" width="128" height="128">
+  <img src="assets/branding/GameStrike.png" alt="Approved GameStrike PWDS Strike v2 logo" width="160" height="160">
 </p>
 
 <h1 align="center">GameStrike</h1>

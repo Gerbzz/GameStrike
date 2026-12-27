@@ -37,6 +37,11 @@ fn main() -> ExitCode {
         viewport: egui::ViewportBuilder::default()
             .with_title("GameStrike")
             .with_app_id("PWDS.GameStrike.Native")
+            .with_icon(Arc::new(egui::IconData {
+                rgba: include_bytes!("../../assets/branding/GameStrike-128.rgba").to_vec(),
+                width: 128,
+                height: 128,
+            }))
             .with_inner_size([options.size[0] as f32, options.size[1] as f32])
             .with_clamp_size_to_monitor_size(!capture_required)
             .with_min_inner_size([880.0, 620.0])

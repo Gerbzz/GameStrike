@@ -177,6 +177,14 @@ mod launcher_app {
         );
         let window = WindowBuilder::new()
             .with_title("GameStrike")
+            .with_window_icon(
+                tao::window::Icon::from_rgba(
+                    include_bytes!("../assets/branding/GameStrike-128.rgba").to_vec(),
+                    128,
+                    128,
+                )
+                .ok(),
+            )
             .with_inner_size(window_size)
             .with_min_inner_size(LogicalSize::new(880.0, 620.0))
             // Preview captures run beside the user's work, so they never take focus.
