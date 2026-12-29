@@ -299,7 +299,7 @@ impl NativeView {
         } else {
             SECTIONS[self.section]
         };
-        let title_rect = g.header.shrink2(vec2(16.0, 0.0) * g.scale);
+        let title_rect = g.header;
         paint::display_title(&p.with_clip_rect(g.header), title_rect, title, g.scale);
         let info = if self.section == 1 {
             format!(
@@ -316,17 +316,17 @@ impl NativeView {
                 "{} OF {} GAMES  /  {}",
                 self.visible(snapshot).len(),
                 snapshot.games.len(),
-                self.game_sidebar.filter.label()
+                self.game_sidebar.filter.label().to_uppercase()
             )
         };
         let available = Rect::from_min_max(
-            pos2(g.header.right() + 60.0 * g.scale, g.header.top()),
-            pos2(g.frame.right() - 65.0 * g.scale, g.header.bottom()),
+            pos2(g.header.right() + 24.0 * g.scale, g.header.top()),
+            pos2(g.library.right(), g.header.bottom()),
         );
         if available.is_positive() {
             p.with_clip_rect(available).text(
-                available.center(),
-                Align2::CENTER_CENTER,
+                available.right_center(),
+                Align2::RIGHT_CENTER,
                 info,
                 FontId::monospace((13.0 * g.scale).max(9.0)),
                 MUTED,
@@ -744,23 +744,23 @@ impl NativeView {
         commands: &mut Vec<AppCommand>,
     ) {
         if self.section == 1 {
-            let help = g.bottom.shrink2(vec2(12.0, 7.0) * g.scale);
+            let help = g.bottom.shrink2(vec2(0.0, 8.0) * g.scale);
             let text = p.with_clip_rect(help);
             text.text(
                 help.left_top(),
                 Align2::LEFT_TOP,
-                format!(
-                    "{} QUEUED  /  {} SAVED PLAYLISTS",
-                    snapshot.music.queue.len(),
-                    snapshot.music.playlists.len()
-                ),
-                FontId::monospace((20.0 * g.scale).max(11.0)),
+                if snapshot.synthetic {
+                    "OFFLINE QUEUE & PLAYLISTS"
+                } else {
+                    "LOCAL OFFLINE PLAYBACK"
+                },
+                FontId::monospace((19.0 * g.scale).max(11.0)),
                 LIGHT,
             );
             text.text(
                 help.left_bottom(),
                 Align2::LEFT_BOTTOM,
-                "LOCAL QUEUE & SAVED PLAYLISTS  /  WAV, MP3, FLAC",
+                "SUPPORTED FORMATS: WAV, MP3, FLAC  /  NO ACCOUNT REQUIRED",
                 FontId::monospace((13.0 * g.scale).max(9.0)),
                 MUTED,
             );
@@ -772,9 +772,9 @@ impl NativeView {
             .as_ref()
             .and_then(|id| snapshot.games.iter().find(|game| &game.id == id));
         let title_rect = Rect::from_min_max(
-            g.bottom.min + vec2(3.0, 8.0) * g.scale,
+            g.bottom.min + vec2(0.0, 8.0) * g.scale,
             pos2(
-                g.launch.left() - 30.0 * g.scale,
+                g.launch.left() - 24.0 * g.scale,
                 g.bottom.bottom() - 7.0 * g.scale,
             ),
         );

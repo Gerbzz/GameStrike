@@ -231,20 +231,13 @@ pub(super) fn frame(p: &Painter, g: &Geometry, pose: BootPose) {
         0.0,
         INSET,
     );
-    // Crisp 1px structural dividers
+    // Crisp 1px structural dividers (no arbitrary floating accent line).
     pf.line_segment(
         [
             pos2(g.viewport.left(), header_bottom),
             pos2(g.viewport.right(), header_bottom),
         ],
         Stroke::new(1.0, BORDER),
-    );
-    pf.line_segment(
-        [
-            pos2(g.emblem.right() + 10.0 * u, header_bottom),
-            pos2(g.emblem.right() + 116.0 * u, header_bottom),
-        ],
-        Stroke::new((2.0 * u).max(1.5), AMBER),
     );
     pf.line_segment(
         [
@@ -272,9 +265,11 @@ pub(super) fn emblem(p: &Painter, g: &Geometry, pose: BootPose, logo: TextureId)
         g.viewport.top() + g.viewport.height() * 0.43,
     );
     let at = start + (seat - start) * pose.fly;
-    let start_r = g.viewport.height().min(g.viewport.width()) * 0.13;
-    let radius = (start_r + (g.emblem.width() * 0.42 - start_r) * pose.fly) * pose.emblem;
-    let housing = Rect::from_center_size(at, vec2(radius * 2.0, radius * 1.48));
+    let start_w = g.viewport.height().min(g.viewport.width()) * 0.24;
+    let target_w = g.emblem.width();
+    let width = (start_w + (target_w - start_w) * pose.fly) * pose.emblem;
+    let height = (width * 0.56).min(g.emblem.height() * (1.0 + (1.0 - pose.fly) * 1.4));
+    let housing = Rect::from_center_size(at, vec2(width, height));
     p.rect_filled(housing, (8.0 * g.scale).max(4.0), SURFACE);
     p.rect_stroke(
         housing,
@@ -282,9 +277,11 @@ pub(super) fn emblem(p: &Painter, g: &Geometry, pose: BootPose, logo: TextureId)
         Stroke::new(1.0, BORDER_STRONG),
         egui::StrokeKind::Inside,
     );
+    let logo_w = width * 0.72;
+    let logo_h = logo_w * (0.625 / 1.45);
     image(
         p,
-        Rect::from_center_size(at, vec2(radius * 1.45, radius * 0.625)),
+        Rect::from_center_size(at, vec2(logo_w, logo_h)),
         0.0,
         logo,
         Rect::from_min_max(Pos2::ZERO, pos2(1.0, 1.0)),

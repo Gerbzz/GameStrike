@@ -33,9 +33,10 @@ claims. Real-machine/provider acceptance remains separate from fixture contracts
 
 ## Music route
 
-- **Music:** current queue, actual saved playlists, Add Local Music, explicit
-  Load Selected Queue, and real Windows `native-music-host` playback transport
-  (Previous / Play / Pause / Stop / Next) backed by the selected CPAL output
+- **Music:** current queue (`Current Queue`), actual saved playlists (`Saved Playlists`)
+  in the sidebar, canonical `Add Local Files`, `Save Queue`, and `Load Selected` actions
+  in the Music panel, and real Windows `native-music-host` playback transport
+  (`Previous / Play / Pause / Stop / Next`) backed by the selected CPAL output
   device when built with `--features native-music-host`. Selecting a playlist
   only changes selection; loading updates the queue. No invented playlists,
   sign-in, or provider integration are added.
@@ -51,12 +52,13 @@ HTML-picker/scan intents, clipped hit rejection, measured count/name regions, Mu
 selection retention, explicit playlist load and no keyboard file-picker leakage.
 Minimum 880×620 and both acceptance sizes (1250×800, 1672×941) are covered.
 
-The existing hosted native capture harness retains its nine Games/startup cases and
-adds Soundboard, Voice and Music at both acceptance sizes (15 cases total).
-`--capture-section` accepts only those existing routes and Games, and requires both
-`--capture-native` and `--synthetic-library`. JSON metadata records the rendered
-route. Input isolation, personal-catalog exclusion, no-host authority, immutable
-output paths, source identity, real GPU readback, and pixel checks remain enforced.
+The hosted native capture harness exercises the live **Games** (including startup poses)
+and **Music** routes at both acceptance sizes (`1250×800` and `1672×941`).
+`--capture-section` accepts only `games` and `music`, and requires both
+`--capture-native` and `--synthetic-library` (removed placeholder routes are rejected).
+JSON metadata records the rendered route. Input isolation, personal-catalog exclusion,
+no-host authority, immutable output paths, source identity, real GPU readback, and
+pixel checks remain enforced.
 
 Source preparation and formatting are not execution evidence. The sidebar change
 requires fresh exact-source hosted format/tests/fatal Clippy/build, real framebuffer

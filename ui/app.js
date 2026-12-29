@@ -566,10 +566,29 @@
 
   function copyPath(path) {
     if (!path) return;
+    const fallbackCopy = () => {
+      try {
+        const area = document.createElement("textarea");
+        area.value = path;
+        area.readOnly = true;
+        area.setAttribute("aria-hidden", "true");
+        area.style.cssText = "position:fixed;left:-9999px;top:0;opacity:0;";
+        document.body.append(area);
+        const prev = document.activeElement;
+        area.select();
+        area.setSelectionRange(0, path.length);
+        const ok = Boolean(document.execCommand?.("copy"));
+        area.remove();
+        if (prev && document.contains(prev)) prev.focus({ preventScroll: true });
+        toast(ok ? "Path copied to clipboard." : "Could not copy path.", !ok);
+      } catch (_) {
+        toast("Could not copy path.", true);
+      }
+    };
     if (navigator.clipboard?.writeText) {
-      navigator.clipboard.writeText(path).then(() => toast("Path copied to clipboard.")).catch(() => toast("Could not copy path.", true));
+      navigator.clipboard.writeText(path).then(() => toast("Path copied to clipboard.")).catch(fallbackCopy);
     } else {
-      toast("Path copied.");
+      fallbackCopy();
     }
   }
 
@@ -763,7 +782,7 @@
       set("a", "Select", "Enter", true, true);
       set("b", "Back", "Esc", true, true);
       if (isStore(game)) set("x", "Folder", "O", Boolean(game?.install_path), true);
-      else set("x", "Network", "N", !state.running, true);
+      else set("x", "Network", "N", Boolean(game?.files_ok) && !state.running && !state.launching, true);
       set("y", "Favorite", "F", Boolean(game), true);
       set("menu", "Manage", "I", false, false);
     } else if (state.zone === "sidebar") {
@@ -780,8 +799,9 @@
       set("y", "Sort", "S", false, false);
       set("menu", "Manage", "I", false, false);
     } else {
+      const canBack = Boolean(state.query) || state.filter !== "all";
       set("a", "Launch", "Enter", Boolean(game) && (isStore(game) ? game.installed : game.files_ok), true);
-      set("b", "Back", "Esc", Boolean(state.query) || state.filter !== "all", true);
+      set("b", "Back", "Esc", canBack, canBack);
       set("x", "Filters", "F6", true, true);
       set("y", "Sort", "S", canSort, true);
       set("menu", "Manage", "I", Boolean(game), true);

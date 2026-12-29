@@ -3,7 +3,7 @@ use super::{
     ControlState,
     activation::activated,
     control,
-    paint::{LIGHT, MUTED, TEXT},
+    paint::{DISABLED_TEXT, LIGHT, MUTED, TEXT},
 };
 use crate::{
     application::AppCommand,
@@ -544,20 +544,19 @@ impl MusicPanel {
             FontId::monospace((12.0 * scale).max(10.0)),
             MUTED,
         );
-        ui.add_enabled_ui(enabled, |ui| {
-            ui.put(
-                name,
-                TextEdit::singleline(&mut self.playlist_name)
-                    .id(Id::new("pwds.music.name"))
-                    .char_limit(80)
-                    .text_color(TEXT)
-                    .hint_text(RichText::new("Name this queue").color(if enabled {
-                        MUTED
-                    } else {
-                        TEXT
-                    })),
-            );
-        });
+        ui.put(
+            name,
+            TextEdit::singleline(&mut self.playlist_name)
+                .id(Id::new("pwds.music.name"))
+                .char_limit(80)
+                .interactive(enabled)
+                .text_color(if enabled { TEXT } else { DISABLED_TEXT })
+                .hint_text(RichText::new("Name this queue").color(if enabled {
+                    MUTED
+                } else {
+                    DISABLED_TEXT
+                })),
+        );
         let name = self.playlist_name.trim();
         let can_save = enabled
             && !snapshot.queue.is_empty()

@@ -60,9 +60,21 @@ test("Both Dark-Studio and Light-Studio tokens meet WCAG AA contrast and every r
   const css = fs.readFileSync(path.join(__dirname, "styles.css"), "utf8");
   const app = fs.readFileSync(path.join(__dirname, "app.js"), "utf8");
 
-  const luminance = (hex) => {
+  const parseRgb = (hex) => {
     const n = parseInt(hex.slice(1), 16);
-    const [r, g, b] = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v) => {
+    return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  };
+  const rgbToHex = ([r, g, b]) => "#" + [r, g, b].map((c) => Math.round(c).toString(16).padStart(2, "0")).join("");
+  const composite = (rgbAlpha, bgHex) => {
+    const m = rgbAlpha.match(/rgb\(\s*(\d+)\s+(\d+)\s+(\d+)\s*\/\s*(\d+(?:\.\d+)?)%\s*\)/i);
+    assert.ok(m, `unexpected rgb alpha token: ${rgbAlpha}`);
+    const a = Number(m[4]) / 100;
+    const fg = [Number(m[1]), Number(m[2]), Number(m[3])];
+    const bg = parseRgb(bgHex);
+    return rgbToHex([0, 1, 2].map((i) => fg[i] * a + bg[i] * (1 - a)));
+  };
+  const luminance = (hex) => {
+    const [r, g, b] = parseRgb(hex).map((v) => {
       const s = v / 255;
       return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
     });
@@ -83,12 +95,21 @@ test("Both Dark-Studio and Light-Studio tokens meet WCAG AA contrast and every r
       assert.ok(match, `[${themeName}] missing hex token ${name}`);
       return match[1];
     };
+    const alphaToken = (name) => {
+      const match = block.match(new RegExp(`${name}:\\s*(rgb\\([^)]+\\))`));
+      assert.ok(match, `[${themeName}] missing rgb alpha token ${name}`);
+      return match[1];
+    };
     const bgCanvas = token("--bg-canvas");
     const bgPanel = token("--bg-panel");
     const bgSurface = token("--bg-surface");
     const bgDisabled = token("--bg-disabled");
     const accent = token("--accent");
     const accentInk = token("--accent-ink");
+    const accentText = token("--accent-text");
+    const accentSoft = alphaToken("--accent-soft");
+    const okText = token("--ok-text");
+    const okSoft = alphaToken("--ok-soft");
     const dangerBg = token("--danger-bg");
     const dangerInk = token("--danger-ink");
     const text = token("--text");
@@ -103,6 +124,9 @@ test("Both Dark-Studio and Light-Studio tokens meet WCAG AA contrast and every r
     assert.ok(contrast(textMuted, bgPanel) >= 4.5, `[${themeName}] muted text on panel must meet WCAG AA`);
     assert.ok(contrast(textMuted, bgSurface) >= 4.5, `[${themeName}] muted text on surface must meet WCAG AA`);
     assert.ok(contrast(textDisabled, bgDisabled) >= 4.5, `[${themeName}] disabled text must meet WCAG AA (${contrast(textDisabled, bgDisabled).toFixed(2)})`);
+    assert.ok(contrast(okText, composite(okSoft, bgPanel)) >= 4.5, `[${themeName}] ok pill text on panel must meet WCAG AA (${contrast(okText, composite(okSoft, bgPanel)).toFixed(2)})`);
+    assert.ok(contrast(accentText, composite(accentSoft, bgPanel)) >= 4.5, `[${themeName}] accent pill text on panel must meet WCAG AA (${contrast(accentText, composite(accentSoft, bgPanel)).toFixed(2)})`);
+    assert.ok(contrast(accentText, composite(accentSoft, bgSurface)) >= 4.5, `[${themeName}] accent pill text on surface must meet WCAG AA (${contrast(accentText, composite(accentSoft, bgSurface)).toFixed(2)})`);
   }
 
   // Zero stray raw hex literals outside the :root and light theme token blocks

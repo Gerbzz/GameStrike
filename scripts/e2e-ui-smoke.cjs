@@ -557,6 +557,26 @@ async function run() {
       document.getElementById("toast-close").click();
       const toastDismissed = document.getElementById("toast").hidden;
 
+      // Test default All games view hides Esc Back prompt, and filtering shows it
+      const backHiddenOnDefault = document.querySelector('.prompt[data-button="b"]').hidden;
+
+      // Test copyPath DOM fallback never lies when navigator.clipboard is absent
+      const origClipboard = Object.getOwnPropertyDescriptor(Navigator.prototype, "clipboard");
+      const origExec = document.execCommand;
+      Object.defineProperty(navigator, "clipboard", { value: undefined, configurable: true });
+      document.execCommand = () => false;
+      document.querySelector(".path-copy")?.click();
+      const copyFailToast = document.getElementById("toast-text").textContent;
+      const copyFailIsError = document.getElementById("toast").classList.contains("error");
+      document.execCommand = () => true;
+      document.querySelector(".path-copy")?.click();
+      const copyOkToast = document.getElementById("toast-text").textContent;
+      const copyOkIsError = document.getElementById("toast").classList.contains("error");
+      document.execCommand = origExec;
+      if (origClipboard) Object.defineProperty(Navigator.prototype, "clipboard", origClipboard);
+      else delete navigator.clipboard;
+      document.getElementById("toast-close").click();
+
       // Test H shortcut hides store game
       document.dispatchEvent(new KeyboardEvent("keydown", { key: "h", bubbles: true }));
       const hidSteam = window.__e2eLog.some((m) => m.type === "set_hidden" && m.hidden === true);
@@ -631,6 +651,18 @@ async function run() {
       document.getElementById("d-close").click();
       const headInertAfterClose = document.querySelector(".head").hasAttribute("inert");
 
+      // Test missing-files HTML game disables BOTH #d-network AND bottom N Network prompt in Detail view
+      window.__e2eState.games[0].files_ok = false;
+      window.__e2ePushLibrary();
+      const missingTile = [...document.querySelectorAll("#grid .tile")].find((t) => t.dataset.id === "00000000-0000-4000-8000-000000000001");
+      missingTile.click();
+      document.getElementById("insp-more").click();
+      const missingDetailNetworkDisabled = document.getElementById("d-network").disabled;
+      const missingPromptNetworkDisabled = document.querySelector('.prompt[data-button="x"]').disabled;
+      document.getElementById("d-close").click();
+      window.__e2eState.games[0].files_ok = true;
+      window.__e2ePushLibrary();
+
       // Test skip-link when populated -> lands inside #grid
       document.querySelector(".skip-link").click();
       const skipInGrid = document.getElementById("grid").contains(document.activeElement);
@@ -658,8 +690,17 @@ async function run() {
         promptAToggledFav: favCountAfter === favCountBefore + 1,
         activeAfterFavFocus, recentTypes,
         savesActiveCurrent, playPrimaryInSaves, skipInGrid, customRemoved, dropShown,
+        backHiddenOnDefault, copyFailToast, copyFailIsError, copyOkToast, copyOkIsError,
+        missingDetailNetworkDisabled, missingPromptNetworkDisabled,
       };
     `);
+    assert.equal(domain.backHiddenOnDefault, true, "Esc Back prompt must be hidden on default All games view with empty search");
+    assert.match(domain.copyFailToast, /Could not copy path/i);
+    assert.equal(domain.copyFailIsError, true, "copyPath must report an error toast if clipboard & execCommand both fail");
+    assert.match(domain.copyOkToast, /Path copied/i);
+    assert.equal(domain.copyOkIsError, false, "copyPath DOM execCommand fallback must succeed cleanly");
+    assert.equal(domain.missingDetailNetworkDisabled, true, "#d-network must be disabled when files_ok is false");
+    assert.equal(domain.missingPromptNetworkDisabled, true, "bottom N Network prompt must be disabled when files_ok is false");
     assert.equal(domain.removeOpenedForSteam, false, "Delete on Steam game must NOT open Remove dialog");
     assert.equal(domain.removeProgramSentForSteam, false);
     assert.match(domain.toastMsg, /Hide game/i);

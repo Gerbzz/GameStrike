@@ -178,7 +178,7 @@ body[data-theme="light"] {
   --accent: #c2410c;
   --accent-hover: #9a3412;
   --accent-active: #7c2d12;
-  --accent-text: #c2410c;
+  --accent-text: #9a3412;
   --accent-soft: rgb(194 65 12 / 11%);
   --accent-soft-strong: rgb(194 65 12 / 19%);
   --accent-border: rgb(194 65 12 / 34%);
@@ -190,7 +190,7 @@ body[data-theme="light"] {
   --text-disabled: #5e6675;
 
   --ok: #15803d;
-  --ok-text: #15803d;
+  --ok-text: #166534;
   --ok-ink: #ffffff;
   --ok-soft: rgb(21 128 61 / 12%);
   --ok-border: rgb(21 128 61 / 32%);
@@ -1558,6 +1558,11 @@ body[data-view="detail"] .detail {
 }
 .prompt:hover:not(:disabled) { background: var(--bg-surface); color: var(--text); }
 .prompt:disabled { color: var(--text-disabled); cursor: not-allowed; }
+.prompt:disabled kbd.key {
+  color: var(--text-disabled);
+  background: var(--bg-disabled);
+  border-color: var(--border-disabled);
+}
 .ring {
   display: inline-grid;
   place-items: center;

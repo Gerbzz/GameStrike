@@ -40,7 +40,7 @@ impl Geometry {
         );
         let side_width = (238.0 * u).max(170.0).min(frame.width() * 0.29);
         let sidebar = Rect::from_min_max(
-            frame.min + vec2(40.0, 154.0) * u,
+            frame.min + vec2(40.0, 108.0) * u,
             pos2(
                 frame.left() + 40.0 * u + side_width,
                 frame.bottom() - 100.0 * u,
@@ -48,17 +48,23 @@ impl Geometry {
         );
         let library = Rect::from_min_max(
             pos2(
-                frame.left() + side_width + 50.0 * u,
+                frame.left() + side_width + 58.0 * u,
                 frame.top() + 108.0 * u,
             ),
-            frame.max - vec2(54.0, 104.0) * u,
+            frame.max - vec2(40.0, 104.0) * u,
         );
         let bottom = Rect::from_min_max(
-            pos2(frame.left() + 186.0 * u, frame.bottom() - 94.0 * u),
-            frame.max - vec2(28.0, 6.0) * u,
+            pos2(sidebar.left(), frame.bottom() - 94.0 * u),
+            pos2(library.right(), frame.bottom() - 6.0 * u),
         );
-        let header = Rect::from_min_size(frame.min + vec2(202.0, 30.0) * u, vec2(500.0, 58.0) * u);
-        let emblem = Rect::from_min_size(frame.min + vec2(30.0, 2.0) * u, vec2(148.0, 148.0) * u);
+        let header = Rect::from_min_size(
+            pos2(library.left(), frame.top() + 26.0 * u),
+            vec2((500.0 * u).min(library.width() * 0.62), 58.0 * u),
+        );
+        let emblem = Rect::from_min_size(
+            pos2(sidebar.left(), frame.top() + 14.0 * u),
+            vec2((124.0 * u).min(side_width * 0.65), 68.0 * u),
+        );
         let row_h = (48.0 * u).max(26.0).min(sidebar.height() / 8.8);
         let row_gap = 7.5 * u;
         let navigation = std::array::from_fn(|i| {
@@ -86,19 +92,20 @@ impl Geometry {
         // the cover-like aspect, but fit three complete rows at reference sizes.
         let tile_height = (tile_width * (236.0 / 176.0))
             .min(((library.height() - 2.0 * padding - 2.0 * gap) / 3.0).max(0.0001));
-        let action_w = bottom.width() * 0.16;
-        let action_h = bottom.height() * 0.60;
+        let action_w = (bottom.width() * 0.145).min(210.0 * u);
+        let action_h = bottom.height() * 0.58;
         let action_y = bottom.center().y - action_h * 0.5;
-        let launch = Rect::from_min_size(
-            pos2(bottom.right() - action_w * 3.15, action_y),
+        let action_gap = (12.0 * u).max(6.0);
+        let refresh = Rect::from_min_size(
+            pos2(bottom.right() - action_w, action_y),
             vec2(action_w, action_h),
         );
         let favorite = Rect::from_min_size(
-            pos2(bottom.right() - action_w * 2.1, action_y),
+            pos2(refresh.left() - action_gap - action_w, action_y),
             vec2(action_w, action_h),
         );
-        let refresh = Rect::from_min_size(
-            pos2(bottom.right() - action_w * 1.05, action_y),
+        let launch = Rect::from_min_size(
+            pos2(favorite.left() - action_gap - action_w, action_y),
             vec2(action_w, action_h),
         );
         Self {

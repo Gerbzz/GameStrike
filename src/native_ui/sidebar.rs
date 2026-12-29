@@ -28,12 +28,12 @@ pub enum GameFilter {
 impl GameFilter {
     pub fn label(self) -> &'static str {
         match self {
-            Self::All => "ALL GAMES",
-            Self::Favorites => "FAVORITES",
-            Self::Recent => "RECENTLY PLAYED",
-            Self::Provider(Store::Custom) => "CUSTOM PROGRAMS",
+            Self::All => "All Games",
+            Self::Favorites => "Favorites",
+            Self::Recent => "Recently Played",
+            Self::Provider(Store::Custom) => "Custom Programs",
             Self::Provider(store) => store.name(),
-            Self::Html => "HTML GAMES",
+            Self::Html => "HTML Games",
         }
     }
 
