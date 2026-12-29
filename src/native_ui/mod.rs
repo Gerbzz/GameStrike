@@ -24,7 +24,7 @@ use geometry::{Geometry, chamfer};
 use paint::{AMBER, LIGHT, MUTED, TEXT};
 use std::sync::atomic::Ordering;
 
-const SECTIONS: [&str; 4] = ["GAMES", "SOUNDBOARD", "VOICE", "MUSIC"];
+const SECTIONS: [&str; 2] = ["GAMES", "MUSIC"];
 
 /// Install the fixed theme and bundled fonts before the first egui pass.
 /// Standalone native panels use the same setup as the full GPU-backed view.
@@ -96,7 +96,7 @@ impl NativeView {
     }
 
     pub fn section_name(&self) -> &'static str {
-        ["games", "soundboard", "voice", "music"][self.section]
+        ["games", "music"][self.section.min(1)]
     }
 
     pub fn renderer_label(&self) -> String {
@@ -200,20 +200,16 @@ impl NativeView {
                 } else {
                     self.textures_prepared = true;
                     if pose.content > 0.0 {
-                        if self.section == 3 {
-                            ui.scope_builder(egui::UiBuilder::new().max_rect(g.library), |ui| {
-                                ui.set_opacity(pose.content);
-                                commands.extend(self.music.show(
-                                    ui,
-                                    g.library,
-                                    g.scale,
-                                    &snapshot.music,
-                                    pose.settled(),
-                                ));
-                            });
-                        } else {
-                            self.unavailable(&paint::faded(&p, pose.content), &g);
-                        }
+                        ui.scope_builder(egui::UiBuilder::new().max_rect(g.library), |ui| {
+                            ui.set_opacity(pose.content);
+                            commands.extend(self.music.show(
+                                ui,
+                                g.library,
+                                g.scale,
+                                &snapshot.music,
+                                pose.settled(),
+                            ));
+                        });
                     }
                 }
                 if pose.content > 0.0 {
@@ -286,14 +282,12 @@ impl NativeView {
         };
         let title_rect = g.header.shrink2(vec2(16.0, 0.0) * g.scale);
         paint::display_title(&p.with_clip_rect(g.header), title_rect, title, g.scale);
-        let info = if self.section == 3 {
+        let info = if self.section == 1 {
             format!(
                 "{} QUEUED  /  {} PLAYLISTS",
                 snapshot.music.queue.len(),
                 snapshot.music.playlists.len()
             )
-        } else if self.section != 0 {
-            "NOT CONNECTED IN THIS BUILD".to_owned()
         } else if snapshot.refreshing {
             "REFRESHING COLLECTION".to_owned()
         } else if snapshot.synthetic {
@@ -388,17 +382,13 @@ impl NativeView {
                 0 => self
                     .game_sidebar
                     .show(ui, g.context, g.scale, snapshot, enabled),
-                3 => self.music.show_sidebar(
+                _ => self.music.show_sidebar(
                     ui,
                     g.context,
                     g.scale,
                     &snapshot.music,
                     enabled && !snapshot.synthetic,
                 ),
-                section => {
-                    sidebar::unavailable(ui, g.context, g.scale, section);
-                    Vec::new()
-                }
             }
         });
         if self.game_sidebar.filter != previous_filter {
@@ -725,37 +715,6 @@ impl NativeView {
         }
     }
 
-    fn unavailable(&self, p: &Painter, g: &Geometry) {
-        let p = p.with_clip_rect(g.library.shrink(18.0 * g.scale));
-        let title = match self.section {
-            1 => "SOUNDBOARD UNAVAILABLE",
-            2 => "VOICE ROUTING UNAVAILABLE",
-            _ => "MUSIC PLAYBACK UNAVAILABLE",
-        };
-        let at = g.library.center();
-        p.text(
-            at - vec2(0.0, 28.0 * g.scale),
-            Align2::CENTER_CENTER,
-            title,
-            FontId::monospace((28.0 * g.scale).max(13.0)),
-            LIGHT,
-        );
-        p.text(
-            at + vec2(0.0, 7.0 * g.scale),
-            Align2::CENTER_CENTER,
-            "Audio is unavailable in this preview.",
-            FontId::proportional((21.0 * g.scale).max(12.0)),
-            MUTED,
-        );
-        p.text(
-            at + vec2(0.0, 39.0 * g.scale),
-            Align2::CENTER_CENTER,
-            "Choose Games to return to your collection.",
-            FontId::proportional((17.0 * g.scale).max(11.0)),
-            MUTED,
-        );
-    }
-
     fn bottom(
         &self,
         ui: &mut egui::Ui,
@@ -765,7 +724,7 @@ impl NativeView {
         enabled: bool,
         commands: &mut Vec<AppCommand>,
     ) {
-        if self.section == 3 {
+        if self.section == 1 {
             let help = g.bottom.shrink2(vec2(12.0, 7.0) * g.scale);
             let text = p.with_clip_rect(help);
             text.text(
@@ -801,43 +760,33 @@ impl NativeView {
             ),
         );
         let text = p.with_clip_rect(title_rect);
-        if self.section == 0 {
-            if let Some(game) = selected {
-                text.text(
-                    title_rect.left_top(),
-                    Align2::LEFT_TOP,
-                    game.title.to_uppercase(),
-                    fonts::control((34.0 * g.scale).max(14.0)),
-                    Color32::from_rgb(255, 196, 122),
-                );
-                let status = if snapshot.running.contains(&game.id) {
-                    activity(game)
-                } else if game.files_ok {
-                    "READY TO PLAY"
-                } else {
-                    "FILES UNAVAILABLE"
-                };
-                text.text(
-                    title_rect.left_bottom(),
-                    Align2::LEFT_BOTTOM,
-                    format!("{}  /  {}", status, game.source.to_uppercase()),
-                    FontId::monospace((13.0 * g.scale).max(9.0)),
-                    MUTED,
-                );
+        if let Some(game) = selected {
+            text.text(
+                title_rect.left_top(),
+                Align2::LEFT_TOP,
+                game.title.to_uppercase(),
+                fonts::control((34.0 * g.scale).max(14.0)),
+                LIGHT,
+            );
+            let status = if snapshot.running.contains(&game.id) {
+                activity(game)
+            } else if game.files_ok {
+                "READY TO PLAY"
             } else {
-                text.text(
-                    title_rect.center(),
-                    Align2::CENTER_CENTER,
-                    "SELECT A GAME",
-                    FontId::monospace((22.0 * g.scale).max(11.0)),
-                    MUTED,
-                );
-            }
+                "FILES UNAVAILABLE"
+            };
+            text.text(
+                title_rect.left_bottom(),
+                Align2::LEFT_BOTTOM,
+                format!("{}  /  {}", status, game.source.to_uppercase()),
+                FontId::monospace((13.0 * g.scale).max(9.0)),
+                MUTED,
+            );
         } else {
             text.text(
                 title_rect.center(),
                 Align2::CENTER_CENTER,
-                "AUDIO UNAVAILABLE",
+                "SELECT A GAME",
                 FontId::monospace((22.0 * g.scale).max(11.0)),
                 MUTED,
             );
@@ -924,7 +873,7 @@ impl NativeView {
                 format!(
                     "{} {} NOTICE(S): {}",
                     snapshot.problems.len(),
-                    if self.section == 3 {
+                    if self.section == 1 {
                         "MUSIC"
                     } else {
                         "LIBRARY"
@@ -985,12 +934,15 @@ fn control(
         },
     );
     response.widget_info(|| WidgetInfo::selected(WidgetType::Button, enabled, selected, label));
-    let painter = paint::faded(p, if enabled { 1.0 } else { 0.43 });
-    paint::slab(&painter, rect, cut, selected, response.has_focus());
+    if enabled {
+        paint::slab(p, rect, cut, selected, response.has_focus());
+    } else {
+        paint::slab_disabled(p, rect, cut, selected, response.has_focus());
+    }
     let label_rect = rect.shrink2(vec2(rect.width() * 0.12, 0.0));
     let center = rect.center()
         + vec2(
-            if id == nav_id(0) || id == nav_id(1) || id == nav_id(2) || id == nav_id(3) {
+            if id == nav_id(0) || id == nav_id(1) {
                 rect.width() * 0.05
             } else {
                 0.0
@@ -998,20 +950,15 @@ fn control(
             0.0,
         );
     let width = 2.0 * (center.x - label_rect.left()).min(label_rect.right() - center.x);
-    let color = if selected {
+    let color = if !enabled {
+        MUTED
+    } else if selected {
         Color32::from_rgb(22, 6, 0)
     } else {
         TEXT
     };
-    let galley = fonts::fitted_control(
-        &painter,
-        label,
-        (rect.height() * 0.48).max(11.0),
-        width,
-        color,
-    );
-    painter
-        .with_clip_rect(label_rect)
+    let galley = fonts::fitted_control(p, label, (rect.height() * 0.48).max(11.0), width, color);
+    p.with_clip_rect(label_rect)
         .galley(center - galley.size() * 0.5, galley, color);
     response
 }
@@ -1040,26 +987,6 @@ fn glyph(p: &Painter, at: Pos2, radius: f32, index: usize, color: Color32) {
                     );
                 }
             }
-        }
-        1 => {
-            for (i, height) in [0.4, 0.9, 0.65, 1.0].iter().enumerate() {
-                let x = at.x + (i as f32 - 1.5) * radius * 0.45;
-                p.line_segment(
-                    [
-                        pos2(x, at.y - radius * height),
-                        pos2(x, at.y + radius * height),
-                    ],
-                    stroke,
-                );
-            }
-        }
-        2 => {
-            p.circle_stroke(at - vec2(0.0, radius * 0.3), radius * 0.42, stroke);
-            p.line_segment([at, at + vec2(0.0, radius)], stroke);
-            p.line_segment(
-                [at + vec2(-0.5, 1.0) * radius, at + vec2(0.5, 1.0) * radius],
-                stroke,
-            );
         }
         _ => {
             p.line_segment(

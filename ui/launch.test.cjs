@@ -19,17 +19,19 @@ function page(selected, kind = "store") {
   const state = { zone: "grid", gridIndex: selected ? 0 : 1, launching: false, running: null };
   const context = vm.createContext({
     document: { createElement: element }, state,
-    isStore: (game) => game.kind === "store", statusFor: () => "Ready", badge: element,
-    sound: { play() {} }, layoutFocus() {}, toast() {},
+    isStore: (game) => game.kind === "store",
+    platformKey: (game) => (game.kind === "store" ? (game.store || "custom") : "html"),
+    statusFor: () => "Ready", badge: element, svgIcon: element, ICONS: { star: "" },
+    sound: { play() {}, hold() {} }, layoutFocus() {}, toast() {},
     send: (message) => messages.push(message),
   });
   vm.runInContext([
-    section("  function tile(game, index)", "  // Covers are painted"),
+    section("  function tile(game, index)", "  function paintCovers("),
     section("  function launch(game", "  function toggleFavorite("),
     section("  function receive(message)", "  // Used only by the launcher's explicit"),
     "this.tile = tile; this.launch = launch; this.receive = receive;",
   ].join("\n"), context);
-  const game = { id: "test-game", title: "Synthetic Test", kind, installed: true, files_ok: true };
+  const game = { id: "test-game", title: "Synthetic Test", kind, store: kind === "store" ? "steam" : "html", installed: true, files_ok: true };
   const node = context.tile(game, 0);
   return { context, node, game, state, messages };
 }
@@ -48,13 +50,15 @@ for (const selected of [true, false]) {
   }
 }
 
-test("single-click still selects an unselected tile and activates a selected tile", () => {
+test("single-click selects a tile without accidentally launching an already-selected tile", () => {
   const p = page(false);
   p.node.handlers.click({ detail: 1 });
   assert.equal(p.state.gridIndex, 0);
   assert.equal(p.messages.length, 0);
   p.node.handlers.click({ detail: 1 });
-  assert.equal(p.messages.length, 1);
+  assert.equal(p.messages.length, 0, "clicking an already-selected tile must not launch accidentally");
+  p.node.handlers.dblclick({ detail: 2 });
+  assert.equal(p.messages.length, 1, "double-clicking launches once");
 });
 
 test("keyboard/controller activation remains immediate for a store game", () => {

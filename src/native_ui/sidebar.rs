@@ -291,9 +291,15 @@ fn catalog_control(
             format!("{label}: {badge}"),
         )
     });
-    let painter = super::paint::faded(ui.painter(), if enabled { 1.0 } else { 0.43 });
-    super::paint::slab(&painter, rect, 5.0 * scale, selected, response.has_focus());
-    let color = if selected {
+    let painter = ui.painter();
+    if enabled {
+        super::paint::slab(painter, rect, 5.0 * scale, selected, response.has_focus());
+    } else {
+        super::paint::slab_disabled(painter, rect, 5.0 * scale, selected, response.has_focus());
+    }
+    let color = if !enabled {
+        super::paint::MUTED
+    } else if selected {
         eframe::egui::Color32::from_rgb(22, 6, 0)
     } else {
         TEXT
@@ -313,7 +319,7 @@ fn catalog_control(
         ),
     );
     let text = fonts::fitted_control(
-        &painter,
+        painter,
         label,
         (rect.height() * 0.48).max(11.0),
         title.width(),
@@ -364,33 +370,6 @@ pub(super) fn action(
     let clicked = activated(ui, &response, rect, 5.0 * scale, enabled);
     response.on_hover_text(hint);
     clicked
-}
-
-pub(super) fn unavailable(ui: &mut Ui, rect: Rect, scale: f32, section: usize) {
-    let (title, detail) = if section == 1 {
-        (
-            "SOUND COLLECTIONS",
-            "Soundboard library is not connected in this build. No clips are loaded or sent to an output.",
-        )
-    } else {
-        (
-            "VOICE PRESETS",
-            "Voice processing is not connected in this build. No microphone or voice device is opened.",
-        )
-    };
-    label(ui, rect.min, title, scale);
-    let body = rect
-        .shrink2(vec2(2.0, 0.0))
-        .translate(vec2(0.0, (30.0 * scale).max(24.0)));
-    let text = ui.painter().layout(
-        detail.into(),
-        fonts::control((17.0 * scale).max(12.0)),
-        TEXT,
-        body.width(),
-    );
-    ui.painter()
-        .with_clip_rect(rect)
-        .galley(body.min, text, TEXT);
 }
 
 #[cfg(test)]

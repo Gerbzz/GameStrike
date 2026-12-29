@@ -10,7 +10,7 @@ pub struct Geometry {
     pub bottom: Rect,
     pub header: Rect,
     pub emblem: Rect,
-    pub navigation: [Rect; 4],
+    pub navigation: [Rect; 2],
     pub context: Rect,
     pub refresh: Rect,
     pub launch: Rect,
@@ -68,7 +68,7 @@ impl Geometry {
             )
         });
         let context = Rect::from_min_max(
-            pos2(sidebar.left() + 9.0 * u, navigation[3].bottom() + 20.0 * u),
+            pos2(sidebar.left() + 9.0 * u, navigation[1].bottom() + 20.0 * u),
             sidebar.max - vec2(9.0, 8.0) * u,
         );
         let padding = 10.0 * u;

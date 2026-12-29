@@ -11,7 +11,7 @@ function Assert-NativeCaptureCase {
     $reduced = $Case.Extra -contains '--reduced-motion'
     $expectedPose = if ($skip -or $reduced) { 5.5 } else { $requestedTime }
     $section = if ($Case.ContainsKey('Section')) { $Case.Section } else { 'games' }
-    if ($section -cnotin @('games', 'soundboard', 'voice', 'music') -or $Metadata.section -cne $section) {
+    if ($section -cnotin @('games', 'music') -or $Metadata.section -cne $section) {
         throw 'Native evidence does not match the requested contextual route.'
     }
     $scale = [double]$Metadata.pixels_per_point

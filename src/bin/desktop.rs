@@ -126,13 +126,16 @@ impl DesktopApp {
                 Arc::new(move || ctx.request_repaint()),
             )
         };
+        let playback = if options.synthetic {
+            PlaybackService::unavailable()
+        } else {
+            start_native_playback(cc.egui_ctx.clone())
+        };
         Ok(Self {
             options,
             view,
             service,
-            // A concrete decoder/output factory is not connected yet. Never attach
-            // the regression fixtures or open an audio device at app startup.
-            playback: PlaybackService::unavailable(),
+            playback,
             applied_music_revision: None,
             applied_music_replacement_revision: 0,
             started: Instant::now(),
@@ -298,7 +301,7 @@ impl DesktopApp {
             "reduced_motion": self.options.reduced_motion,
             "skip_boot": self.skipped || self.options.skip_boot,
             "readback": "paint callback acknowledged and framebuffer read back",
-            "limitations": ["bundled Latin font subsets; egui fallback for other glyphs", "not Room-PC acceptance", "audio and official provider adapters not connected"],
+            "limitations": ["bundled Latin font subsets; egui fallback for other glyphs", "not Room-PC acceptance"],
         });
         let mut report = OpenOptions::new()
             .create_new(true)
@@ -420,4 +423,22 @@ impl Drop for DesktopApp {
         // The service owns its own shutdown; no device or worker join is done here.
         let _ = self.playback.dispatch(PlaybackCommand::Stop);
     }
+}
+
+#[cfg(all(windows, feature = "native-music-host"))]
+fn start_native_playback(ctx: egui::Context) -> PlaybackService {
+    use cpal::traits::HostTrait;
+    let host = cpal::default_host();
+    match host.default_output_device() {
+        Some(device) => gamestrike::music::host::service_for_selected_output(
+            device,
+            Arc::new(move || ctx.request_repaint()),
+        ),
+        None => PlaybackService::unavailable(),
+    }
+}
+
+#[cfg(not(all(windows, feature = "native-music-host")))]
+fn start_native_playback(_ctx: egui::Context) -> PlaybackService {
+    PlaybackService::unavailable()
 }

@@ -3,7 +3,7 @@ const test = require("node:test");
 const fs = require("node:fs");
 const path = require("node:path");
 
-test("2026 PWDS Strike dark-studio palette, approved branding, and resizable workspace tokens are wired", () => {
+test("PWDS Strike Dark-Studio & Light-Studio tokens, self-hosted fonts, branding, and resizable workspace are wired", () => {
   const html = fs.readFileSync(path.join(__dirname, "index.html"), "utf8");
   const css = fs.readFileSync(path.join(__dirname, "styles.css"), "utf8");
   const app = fs.readFileSync(path.join(__dirname, "app.js"), "utf8");
@@ -13,16 +13,36 @@ test("2026 PWDS Strike dark-studio palette, approved branding, and resizable wor
   assert.match(css, /--bg-panel:\s*#181b22/i);
   assert.match(css, /--accent:\s*#f97316/i);
 
+  // Self-hosted fonts actively bound to --ui, --display, --mono (no Segoe UI fallback)
+  assert.match(css, /font-family:\s*"IBM Plex Sans"/);
+  assert.match(css, /font-family:\s*"Archivo"/);
+  assert.match(css, /font-family:\s*"JetBrains Mono"/);
+  assert.match(css, /--ui:\s*"IBM Plex Sans"/);
+  assert.match(css, /--display:\s*"Archivo"/);
+  assert.match(css, /--mono:\s*"JetBrains Mono"/);
+  assert.doesNotMatch(css, /Segoe UI/i);
+
   // Approved GameStrike icon & PWDS publisher branding
   assert.match(html, /src="\/icon\.svg"/);
   assert.match(html, /src="\/pwds\.svg"/);
 
-  // Resizable 3-pane workspace splitters + live inspector + grid/list toggle
+  // Resizable 3-pane workspace splitters + live inspector + grid/list toggle + shortcuts
   assert.match(html, /id="left-splitter"[^>]*role="separator"/);
   assert.match(html, /id="right-splitter"[^>]*role="separator"/);
   assert.match(html, /id="inspector"/);
   assert.match(html, /id="view-grid-btn"/);
   assert.match(html, /id="view-list-btn"/);
+  assert.match(html, /id="toolbar-shortcuts"/);
+  assert.match(html, /id="shortcuts-dialog"/);
+
+  // Craft floor hard bans: zero kickers above h2, zero raw Unicode icons, zero WebGL canvases, zero toast left-border bar
+  assert.doesNotMatch(html, /class="kicker"/);
+  assert.doesNotMatch(html, /id="scene"|id="scene-front"|id="frame-art"/);
+  assert.doesNotMatch(html, /class="side-scroll"/);
+  assert.doesNotMatch(html, /[★☆×≡▲▼]/);
+  assert.doesNotMatch(app, /[★☆×≡▲▼]/);
+  assert.doesNotMatch(css, /border-left:\s*3px/);
+  assert.doesNotMatch(html, /<div class="prompts"[^>]*aria-hidden="true"/);
 
   // No placeholder / lorem ipsum copy
   assert.doesNotMatch(html, /lorem ipsum/i);
@@ -32,19 +52,14 @@ test("2026 PWDS Strike dark-studio palette, approved branding, and resizable wor
   assert.match(app, /function bindSplitter\(/);
   assert.match(app, /function updateInspector\(/);
   assert.match(app, /function setLayout\(/);
+  assert.match(app, /function applyTheme\(/);
 });
 
-test("Dark-Studio tokens meet WCAG AA contrast and poster badges do not overlap card footer text", () => {
+test("Both Dark-Studio and Light-Studio tokens meet WCAG AA contrast and every referenced DOM ID exists", () => {
   const html = fs.readFileSync(path.join(__dirname, "index.html"), "utf8");
   const css = fs.readFileSync(path.join(__dirname, "styles.css"), "utf8");
   const app = fs.readFileSync(path.join(__dirname, "app.js"), "utf8");
-  const scene = fs.readFileSync(path.join(__dirname, "scene.js"), "utf8");
 
-  const token = (name) => {
-    const match = css.match(new RegExp(`${name}:\\s*(#[0-9a-fA-F]{6})`));
-    assert.ok(match, `missing hex token ${name}`);
-    return match[1];
-  };
   const luminance = (hex) => {
     const n = parseInt(hex.slice(1), 16);
     const [r, g, b] = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v) => {
@@ -59,20 +74,41 @@ test("Dark-Studio tokens meet WCAG AA contrast and poster badges do not overlap 
     return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
   };
 
-  const bgCanvas = token("--bg-canvas");
-  const bgPanel = token("--bg-panel");
-  const bgSurface = token("--bg-surface");
-  const accent = token("--accent");
-  const accentInk = token("--accent-ink");
-  const text = token("--text");
-  const textSecondary = token("--text-secondary");
-  const textMuted = token("--text-muted");
+  const darkBlock = css.match(/:root\s*\{([\s\S]*?)\n\}/)[1];
+  const lightBlock = css.match(/body\[data-theme="light"\]\s*\{([\s\S]*?)\n\}/)[1];
 
-  assert.ok(contrast(accentInk, accent) >= 4.5, `primary button ink contrast ${contrast(accentInk, accent).toFixed(2)} < 4.5`);
-  assert.ok(contrast(text, bgCanvas) >= 7, "primary text on canvas must meet WCAG AAA");
-  assert.ok(contrast(textSecondary, bgPanel) >= 4.5, "secondary text on panel must meet WCAG AA");
-  assert.ok(contrast(textMuted, bgPanel) >= 4.5, "muted text on panel must meet WCAG AA");
-  assert.ok(contrast(textMuted, bgSurface) >= 4.5, "muted text on surface must meet WCAG AA");
+  for (const [themeName, block] of [["dark", darkBlock], ["light", lightBlock]]) {
+    const token = (name) => {
+      const match = block.match(new RegExp(`${name}:\\s*(#[0-9a-fA-F]{6})`));
+      assert.ok(match, `[${themeName}] missing hex token ${name}`);
+      return match[1];
+    };
+    const bgCanvas = token("--bg-canvas");
+    const bgPanel = token("--bg-panel");
+    const bgSurface = token("--bg-surface");
+    const bgDisabled = token("--bg-disabled");
+    const accent = token("--accent");
+    const accentInk = token("--accent-ink");
+    const dangerBg = token("--danger-bg");
+    const dangerInk = token("--danger-ink");
+    const text = token("--text");
+    const textSecondary = token("--text-secondary");
+    const textMuted = token("--text-muted");
+    const textDisabled = token("--text-disabled");
+
+    assert.ok(contrast(accentInk, accent) >= 4.5, `[${themeName}] primary button ink contrast ${contrast(accentInk, accent).toFixed(2)} < 4.5`);
+    assert.ok(contrast(dangerInk, dangerBg) >= 4.5, `[${themeName}] danger button ink contrast ${contrast(dangerInk, dangerBg).toFixed(2)} < 4.5`);
+    assert.ok(contrast(text, bgCanvas) >= 7, `[${themeName}] primary text on canvas must meet WCAG AAA`);
+    assert.ok(contrast(textSecondary, bgPanel) >= 4.5, `[${themeName}] secondary text on panel must meet WCAG AA`);
+    assert.ok(contrast(textMuted, bgPanel) >= 4.5, `[${themeName}] muted text on panel must meet WCAG AA`);
+    assert.ok(contrast(textMuted, bgSurface) >= 4.5, `[${themeName}] muted text on surface must meet WCAG AA`);
+    assert.ok(contrast(textDisabled, bgDisabled) >= 4.5, `[${themeName}] disabled text must meet WCAG AA (${contrast(textDisabled, bgDisabled).toFixed(2)})`);
+  }
+
+  // Zero stray raw hex literals outside the :root and light theme token blocks
+  const afterThemes = css.slice(css.indexOf("body[data-theme=\"light\"]") + lightBlock.length + 30);
+  const strayHex = afterThemes.match(/#[0-9a-fA-F]{3,8}\b/g) || [];
+  assert.deepEqual(strayHex, [], `hardcoded hex colors found outside theme token blocks: ${strayHex.join(", ")}`);
 
   // Poster grid badges sit over top-right cover art rather than bottom-right card title/meta footer
   const tileBadgesBlock = css.match(/\.tile-badges\s*\{[^}]+\}/);
@@ -80,12 +116,11 @@ test("Dark-Studio tokens meet WCAG AA contrast and poster badges do not overlap 
   assert.match(tileBadgesBlock[0], /\btop:\s*8px\b/);
   assert.doesNotMatch(tileBadgesBlock[0], /\bbottom:\s*8px\b/);
 
-  // Every DOM ID referenced by app.js or scene.js exists in index.html
+  // Every DOM ID referenced by app.js exists in index.html
   const htmlIds = new Set([...html.matchAll(/id="([^"]+)"/g)].map((m) => m[1]));
   const referencedIds = [
     ...[...app.matchAll(/\$\("([^"]+)"\)/g)].map((m) => m[1]),
     ...[...app.matchAll(/getElementById\("([^"]+)"\)/g)].map((m) => m[1]),
-    ...[...scene.matchAll(/getElementById\("([^"]+)"\)/g)].map((m) => m[1]),
   ];
   for (const id of referencedIds) {
     assert.ok(htmlIds.has(id), `missing DOM element #${id} in index.html`);

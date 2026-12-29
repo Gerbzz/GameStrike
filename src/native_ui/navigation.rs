@@ -8,10 +8,10 @@ pub enum NavAction {
 }
 
 pub fn take_nav_action(input: &mut InputState, index: usize) -> Option<NavAction> {
-    if input.consume_key(Modifiers::NONE, Key::ArrowDown) {
-        Some(NavAction::Select((index + 1) % 4))
-    } else if input.consume_key(Modifiers::NONE, Key::ArrowUp) {
-        Some(NavAction::Select((index + 3) % 4))
+    if input.consume_key(Modifiers::NONE, Key::ArrowDown)
+        || input.consume_key(Modifiers::NONE, Key::ArrowUp)
+    {
+        Some(NavAction::Select((index + 1) % 2))
     } else if index == 0 && input.consume_key(Modifiers::NONE, Key::ArrowRight) {
         Some(NavAction::EnterGames)
     } else {

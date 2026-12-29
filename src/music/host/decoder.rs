@@ -47,14 +47,23 @@ struct WorkerSlot;
 
 impl WorkerSlot {
     fn acquire() -> Result<Self, String> {
-        ACTIVE_WORKERS
-            .fetch_update(Ordering::SeqCst, Ordering::SeqCst, |active| {
-                (active < MAX_DECODER_WORKERS).then_some(active + 1)
-            })
-            .map(|_| Self)
-            .map_err(|_| {
-                "decoder worker limit reached; an earlier reader may still be blocked".into()
-            })
+        let mut active = ACTIVE_WORKERS.load(Ordering::SeqCst);
+        loop {
+            if active >= MAX_DECODER_WORKERS {
+                return Err(
+                    "decoder worker limit reached; an earlier reader may still be blocked".into(),
+                );
+            }
+            match ACTIVE_WORKERS.compare_exchange_weak(
+                active,
+                active + 1,
+                Ordering::SeqCst,
+                Ordering::SeqCst,
+            ) {
+                Ok(_) => return Ok(Self),
+                Err(next) => active = next,
+            }
+        }
     }
 }
 

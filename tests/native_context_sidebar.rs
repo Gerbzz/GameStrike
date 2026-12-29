@@ -126,7 +126,7 @@ impl Harness {
                 }
             })
             .inner;
-        if self.section == 3 {
+        if self.section == 1 {
             commands.extend(
                 self.music
                     .show(&mut ui, g.library, g.scale, &snapshot.music, enabled),
@@ -319,7 +319,7 @@ fn music_context_selection_is_retained_and_loading_is_explicit_not_autoplay() {
     let mut h = Harness::new([1250.0, 800.0]);
     let s = snapshot();
     h.games.filter = GameFilter::Provider(Store::Steam);
-    h.section = 3;
+    h.section = 1;
     h.draw(&s, vec![], true);
     assert!(
         h.click(
@@ -332,7 +332,7 @@ fn music_context_selection_is_retained_and_loading_is_explicit_not_autoplay() {
     h.section = 0;
     h.draw(&s, vec![], true);
     assert_eq!(h.games.filter, GameFilter::Provider(Store::Steam));
-    h.section = 3;
+    h.section = 1;
     h.draw(&s, vec![], true);
     let commands = h.click(&s, Id::new("pwds.music.sidebar.load"), true);
     assert!(
@@ -349,7 +349,7 @@ fn music_context_selection_is_retained_and_loading_is_explicit_not_autoplay() {
 fn current_queue_keyboard_navigation_cannot_activate_the_main_panel_file_picker() {
     for key in [Key::Enter, Key::Space] {
         let mut h = Harness::new([1250.0, 800.0]);
-        h.section = 3;
+        h.section = 1;
         let s = snapshot();
         h.draw(&s, vec![], true);
         assert!(
@@ -366,7 +366,7 @@ fn current_queue_keyboard_navigation_cannot_activate_the_main_panel_file_picker(
 #[test]
 fn deleted_playlist_cannot_load_a_stale_selection() {
     let mut h = Harness::new([1250.0, 800.0]);
-    h.section = 3;
+    h.section = 1;
     let mut s = snapshot();
     h.draw(&s, vec![], true);
     h.click(
@@ -402,7 +402,7 @@ fn a_pointer_in_a_clipped_provider_row_cannot_change_the_filter() {
 fn music_context_host_actions_are_disabled_when_storage_is_unavailable_or_boot_is_blocked() {
     for available in [false, true] {
         let mut h = Harness::new([1250.0, 800.0]);
-        h.section = 3;
+        h.section = 1;
         let mut s = snapshot();
         s.music.available = available;
         let enabled = !available;

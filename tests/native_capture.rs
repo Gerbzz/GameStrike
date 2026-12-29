@@ -107,7 +107,7 @@ fn engineering_capture_gate_accepts_varied_original_pixels() {
 #[test]
 fn capture_route_selection_is_finite_and_synthetic_only() {
     use gamestrike::native_capture::CaptureSection;
-    for section in ["games", "soundboard", "voice", "music"] {
+    for section in ["games", "music"] {
         assert!(options(&["--capture-section", section]).is_err());
         assert!(options(&["--synthetic-library", "--capture-section", section]).is_err());
         assert!(
@@ -121,16 +121,19 @@ fn capture_route_selection_is_finite_and_synthetic_only() {
             .is_ok()
         );
     }
-    assert!(
-        options(&[
-            "--synthetic-library",
-            "--capture-native",
-            "route.png",
-            "--capture-section",
-            "settings"
-        ])
-        .is_err()
-    );
+    for removed in ["soundboard", "voice", "settings"] {
+        assert!(
+            options(&[
+                "--synthetic-library",
+                "--capture-native",
+                "route.png",
+                "--capture-section",
+                removed
+            ])
+            .is_err(),
+            "{removed} must not be accepted as an unimplemented route"
+        );
+    }
     let parsed = options(&[
         "--synthetic-library",
         "--capture-native",
@@ -140,5 +143,5 @@ fn capture_route_selection_is_finite_and_synthetic_only() {
     ])
     .unwrap();
     assert_eq!(parsed.capture_section, Some(CaptureSection::Music));
-    assert_eq!(CaptureSection::Music.index(), 3);
+    assert_eq!(CaptureSection::Music.index(), 1);
 }

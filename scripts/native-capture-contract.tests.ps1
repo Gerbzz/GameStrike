@@ -41,12 +41,14 @@ $reduced = New-FixtureMetadata; $reduced.reduced_motion = $true; $reduced.boot_p
 Assert-NativeCaptureCase -Metadata $reduced -Case $reducedCase -ExpectedSourceSha $source
 $script:checks++
 
-foreach ($section in @('soundboard', 'voice', 'music')) {
+foreach ($section in @('music')) {
     $sectionCase = $case.Clone(); $sectionCase.Section = $section
     $sectionMetadata = New-FixtureMetadata; $sectionMetadata.section = $section
     Assert-NativeCaptureCase -Metadata $sectionMetadata -Case $sectionCase -ExpectedSourceSha $source
     $script:checks++
 }
+Assert-Rejected { param($m) $m.section = 'soundboard' } 'removed soundboard route'
+Assert-Rejected { param($m) $m.section = 'voice' } 'removed voice route'
 Assert-Rejected { param($m) $m.section = 'music' } 'wrong contextual route'
 Assert-Rejected { param($m) $m.width = 900 } 'clamped width'
 Assert-Rejected { param($m) $m.pixels_per_point = 1.5 } 'mismatched DPI'

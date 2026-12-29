@@ -16,12 +16,10 @@ pub fn isolate_capture_input(input: &mut eframe::egui::RawInput, capturing: bool
     input.dropped_files.clear();
 }
 
-/// A capture may select an existing route, never a personal catalog or device.
+/// A capture may select an existing implemented route, never a personal catalog or device.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CaptureSection {
     Games,
-    Soundboard,
-    Voice,
     Music,
 }
 
@@ -73,13 +71,9 @@ impl DesktopOptions {
                 "--capture-section" => {
                     result.capture_section = Some(match args.next().as_deref() {
                         Some("games") => CaptureSection::Games,
-                        Some("soundboard") => CaptureSection::Soundboard,
-                        Some("voice") => CaptureSection::Voice,
                         Some("music") => CaptureSection::Music,
                         _ => {
-                            return Err(
-                                "Capture section must be games, soundboard, voice or music".into(),
-                            );
+                            return Err("Capture section must be games or music".into());
                         }
                     });
                 }

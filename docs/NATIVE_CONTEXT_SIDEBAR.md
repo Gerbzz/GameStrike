@@ -1,8 +1,6 @@
 # Native contextual sidebar
 
-The four primary routes remain fixed: **Games, Soundboard, Voice, Music**. The lower
-sidebar belongs to the selected route. The fixed orange-metal theme and cover-grid
-geometry are unchanged. This is a native-feature-branch change, not a main cutover.
+The two live primary routes are **Games** and **Music** (unimplemented placeholder routes are excluded from the shell). The lower sidebar belongs to the selected route, unified with the PWDS Dark Studio design language.
 
 ## Games
 
@@ -33,20 +31,17 @@ not every Xbox/Game Pass title; EA discovery is best effort; an unknown Battle.n
 product may only open its client. These are retained adapter limits, not new support
 claims. Real-machine/provider acceptance remains separate from fixture contracts.
 
-## Other routes
+## Music route
 
-- **Music:** current queue, actual saved playlists, Add Local Music, and explicit
-  Load Selected Queue reuse the existing Music state and commands. Selecting a
-  playlist only changes selection. Loading changes the queue, not playback. No
-  invented playlists, device outputs, sign-in, or provider integration are added.
-- **Soundboard:** the lower bay explains that sound collections are not connected
-  in this native build. No fake collection controls or output meters are shown.
-- **Voice:** the lower bay explains that voice presets/processing are not connected.
-  No microphone or voice device is opened.
+- **Music:** current queue, actual saved playlists, Add Local Music, explicit
+  Load Selected Queue, and real Windows `native-music-host` playback transport
+  (Previous / Play / Pause / Stop / Next) backed by the selected CPAL output
+  device when built with `--features native-music-host`. Selecting a playlist
+  only changes selection; loading updates the queue. No invented playlists,
+  sign-in, or provider integration are added.
 
 Games filter/selection/scroll and Music selection/scroll are independent in-memory
 state while moving between routes; this does not add cross-session preferences.
-Game refresh is not offered as an active action in Soundboard or Voice.
 
 ## Validation boundary
 

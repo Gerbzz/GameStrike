@@ -60,15 +60,23 @@ impl OwnerBudget {
         self.0.active.load(Ordering::Acquire)
     }
     fn acquire(&self) -> Result<OwnerPermit, String> {
-        self.0
-            .active
-            .fetch_update(Ordering::AcqRel, Ordering::Acquire, |active| {
-                (active < self.0.limit).then_some(active + 1)
-            })
-            .map_err(|_| {
-                "Output owner capacity is occupied; wait for prior device release".to_owned()
-            })?;
-        Ok(OwnerPermit(self.clone()))
+        let mut active = self.0.active.load(Ordering::Acquire);
+        loop {
+            if active >= self.0.limit {
+                return Err(
+                    "Output owner capacity is occupied; wait for prior device release".to_owned(),
+                );
+            }
+            match self.0.active.compare_exchange_weak(
+                active,
+                active + 1,
+                Ordering::AcqRel,
+                Ordering::Acquire,
+            ) {
+                Ok(_) => return Ok(OwnerPermit(self.clone())),
+                Err(next) => active = next,
+            }
+        }
     }
 }
 struct OwnerPermit(OwnerBudget);

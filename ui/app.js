@@ -1,4 +1,4 @@
-// GameStrike 2026 Dark-Studio Desktop UI controller.
+// GameStrike — PWDS Strike Dark-Studio & Light-Studio Desktop UI controller.
 // Talks to the trusted Rust launcher only through window.ipc and window.GameStrike.receive().
 (() => {
   "use strict";
@@ -8,12 +8,13 @@
   const $ = (id) => document.getElementById(id);
   const send = (message) => window.ipc.postMessage(JSON.stringify(message));
   const SORTS = [["recent", "Recent"], ["title-asc", "Title A–Z"], ["title-desc", "Title Z–A"], ["added", "Newest"]];
-  const BOOT_MS = 650;
-  const CINEMA = { assemble: 4200, end: 5500 };
+  const THEMES = [["dark", "Dark Studio"], ["light", "Light Studio"], ["system", "Follow OS"]];
   const PANEL_LIMITS = {
-    left: { min: 188, max: 340, def: 236, key: "gamestrike-left-w", css: "--left-w" },
-    right: { min: 264, max: 440, def: 320, key: "gamestrike-right-w", css: "--right-w" },
+    left: { min: 188, max: 336, def: 236, key: "gamestrike-left-w", css: "--left-w" },
+    right: { min: 272, max: 440, def: 324, key: "gamestrike-right-w", css: "--right-w" },
   };
+  const NARROW_BP = 1120;
+  const isNarrow = () => window.innerWidth <= NARROW_BP;
   const reduceMotion = () => Boolean(window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches) || document.body.classList.contains("reduce-motion");
 
   const stored = (key, fallback) => { try { return localStorage.getItem(key) ?? fallback; } catch (_) { return fallback; } };
@@ -26,7 +27,7 @@
 
   const state = {
     loaded: false,
-    booted: false,
+    booted: true,
     games: [],
     problems: [],
     running: null,
@@ -34,13 +35,15 @@
     query: "",
     sort: stored("gamestrike-sort", "recent"),
     layout: stored("gamestrike-layout", "grid") === "list" ? "list" : "grid",
+    themePref: stored("gamestrike-theme", "dark"),
     inspectorOpen: stored("gamestrike-inspector", "on") !== "off",
+    drawerOpen: false,
     leftWidth: clampWidth("left", stored(PANEL_LIMITS.left.key, PANEL_LIMITS.left.def)),
     rightWidth: clampWidth("right", stored(PANEL_LIMITS.right.key, PANEL_LIMITS.right.def)),
     style: core.styleFor(stored("gamestrike-style", "collection-orange")),
-    zone: "grid", // "grid" or "sidebar"
+    zone: "grid",
     gridIndex: 0,
-    sideIndex: 1,
+    sideIndex: 0,
     detailId: null,
     saves: false,
     visible: [],
@@ -55,66 +58,78 @@
     metrics: core.collectionMetrics(innerWidth, innerHeight),
   };
   if (!SORTS.some(([key]) => key === state.sort)) state.sort = "recent";
+  if (!THEMES.some(([key]) => key === state.themePref)) state.themePref = "dark";
   document.body.dataset.variant = state.style.variant || "orange";
   document.body.dataset.layout = state.layout;
-  document.body.classList.toggle("inspector-collapsed", !state.inspectorOpen);
+  document.body.dataset.scene = "studio-2d";
   document.documentElement.style.setProperty(PANEL_LIMITS.left.css, `${state.leftWidth}px`);
   document.documentElement.style.setProperty(PANEL_LIMITS.right.css, `${state.rightWidth}px`);
 
   const el = {
     boot: $("boot"), grid: $("grid"), filters: $("filters"), search: $("search"), sidebar: $("sidebar"),
     title: $("view-title"), count: $("view-count"), empty: $("empty"), toast: $("toast"),
-    detail: $("detail"), frame: $("frame"), frameArt: $("frame-art"),
+    detail: $("detail"), frame: $("frame"), inspector: $("inspector"),
     nowTitle: $("now-title"), nowStatus: $("now-status"), nowIcon: $("now-icon"),
   };
 
-  // Short original cues; independent from music, soundboard clips, and voice capture.
   const sound = window.GameStrikeUiSounds.create({
     readPreference: stored, writePreference: store,
     isSuppressed: () => state.capturing,
   });
 
-  // ---------- 3D scene ----------
-  const scenePending = (window.GameStrikeScenePending = {});
-  function setView(view, instant = false) {
+  // ---------- theme ----------
+  const osLightQuery = window.matchMedia?.("(prefers-color-scheme: light)") || null;
+  function resolvedTheme(pref = state.themePref) {
+    if (pref === "light") return "light";
+    if (pref === "system") return osLightQuery?.matches ? "light" : "dark";
+    return "dark";
+  }
+  function applyTheme(pref = state.themePref, persist = false) {
+    state.themePref = THEMES.some(([k]) => k === pref) ? pref : "dark";
+    document.body.dataset.theme = resolvedTheme(state.themePref);
+    if (persist && !state.capturing) store("gamestrike-theme", state.themePref);
+    settingsText();
+  }
+  osLightQuery?.addEventListener?.("change", () => { if (state.themePref === "system") applyTheme("system", false); });
+
+  function setView(view) {
     document.body.dataset.view = view;
-    window.dispatchEvent(new CustomEvent("gamestrike:view", { detail: { view, instant } }));
-  }
-  function pauseScene(paused) {
-    sound.hold(paused);
-    window.dispatchEvent(new CustomEvent("gamestrike:pause", { detail: { paused } }));
-  }
-  function cradle(game) {
-    if (!game) return;
-    const url = core.coverUrl(game);
-    const canvas = window.GameStrikeCovers?.canvasFor(game, kickerFor(game), 352, 472);
-    scenePending.cradle = { id: game.id, url, canvas };
-    window.dispatchEvent(new CustomEvent("gamestrike:cradle", { detail: scenePending.cradle }));
-    const card = document.querySelector(".cradle-card");
-    if (card) card.replaceChildren(coverNode(game, 352, 472));
   }
 
-  // ---------- layout ----------
-  let frameQueued = false;
-  function drawFrame() {
-    if (frameQueued) return;
-    frameQueued = true;
-    requestAnimationFrame(() => {
-      frameQueued = false;
-      window.GameStrikeFrame?.draw(el.frameArt, el.frame);
-      window.dispatchEvent(new CustomEvent("gamestrike:layout", { detail: { frame: el.frame.getBoundingClientRect() } }));
-    });
+  // ---------- layout & responsive inspector drawer ----------
+  function syncInspectorState() {
+    const narrow = isNarrow();
+    const active = narrow ? state.drawerOpen : state.inspectorOpen;
+    document.body.classList.toggle("inspector-collapsed", !narrow && !state.inspectorOpen);
+    document.body.classList.toggle("inspector-drawer-open", narrow && state.drawerOpen);
+    if ($("inspector-backdrop")) $("inspector-backdrop").hidden = !(narrow && state.drawerOpen);
+    $("toggle-inspector")?.classList.toggle("active", active);
+    $("toggle-inspector")?.setAttribute("aria-pressed", String(active));
   }
+
+  function toggleInspector(force) {
+    if (isNarrow()) {
+      state.drawerOpen = typeof force === "boolean" ? force : !state.drawerOpen;
+      syncInspectorState();
+      if (state.drawerOpen) $("inspector-close")?.focus({ preventScroll: true });
+      else $("toggle-inspector")?.focus({ preventScroll: true });
+      return;
+    }
+    state.inspectorOpen = typeof force === "boolean" ? force : !state.inspectorOpen;
+    if (!state.capturing) store("gamestrike-inspector", state.inspectorOpen ? "on" : "off");
+    syncInspectorState();
+  }
+
   function applyMetrics() {
     state.metrics = core.collectionMetrics(innerWidth, innerHeight);
     const rootStyle = document.documentElement.style;
     rootStyle.setProperty("--u", String(state.metrics.u));
     rootStyle.setProperty("--t", String(state.metrics.t));
     el.grid.style.setProperty("--cols", String(state.metrics.columns));
-    drawFrame();
+    if (!isNarrow() && state.drawerOpen) state.drawerOpen = false;
+    syncInspectorState();
   }
 
-  // Resizable workspace splitters (pointer drag, keyboard arrows, double-click reset).
   function bindSplitter(splitter, side, invertDelta) {
     if (!splitter) return;
     const spec = PANEL_LIMITS[side];
@@ -130,11 +145,14 @@
     splitter.setAttribute("aria-valuemax", String(spec.max));
     splitter.setAttribute("aria-valuenow", String(side === "left" ? state.leftWidth : state.rightWidth));
 
-    splitter.addEventListener("dblclick", () => {
-      applyWidth(spec.def, true);
-      requestAnimationFrame(() => { for (const art of el.grid.querySelectorAll(".tile-art")) art.replaceChildren(); paintCovers(); });
-    });
+    splitter.addEventListener("dblclick", () => applyWidth(spec.def, true));
     splitter.addEventListener("keydown", (event) => {
+      if (event.key === "Enter" || event.key === " ") {
+        event.preventDefault();
+        event.stopPropagation();
+        applyWidth(spec.def, true);
+        return;
+      }
       if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
       event.preventDefault();
       event.stopPropagation();
@@ -160,7 +178,6 @@
         splitter.removeEventListener("pointerup", onUp);
         splitter.removeEventListener("pointercancel", onUp);
         applyWidth(side === "left" ? state.leftWidth : state.rightWidth, true);
-        requestAnimationFrame(() => { for (const art of el.grid.querySelectorAll(".tile-art")) art.replaceChildren(); paintCovers(); });
       };
       splitter.addEventListener("pointermove", onMove);
       splitter.addEventListener("pointerup", onUp);
@@ -178,97 +195,38 @@
     $("view-list-btn")?.classList.toggle("active", state.layout === "list");
     $("view-list-btn")?.setAttribute("aria-pressed", String(state.layout === "list"));
     if (persist && !state.capturing) store("gamestrike-layout", state.layout);
-    for (const art of el.grid.querySelectorAll(".tile-art")) art.replaceChildren();
-    requestAnimationFrame(paintCovers);
-  }
-
-  function toggleInspector(force) {
-    state.inspectorOpen = typeof force === "boolean" ? force : !state.inspectorOpen;
-    document.body.classList.toggle("inspector-collapsed", !state.inspectorOpen);
-    $("toggle-inspector")?.classList.toggle("active", state.inspectorOpen);
-    $("toggle-inspector")?.setAttribute("aria-pressed", String(state.inspectorOpen));
-    if (!state.capturing) store("gamestrike-inspector", state.inspectorOpen ? "on" : "off");
-    requestAnimationFrame(() => { for (const art of el.grid.querySelectorAll(".tile-art")) art.replaceChildren(); paintCovers(); });
-  }
-
-  // ---------- startup ----------
-  let bootTimer = null;
-  let assembleTimer = null;
-  function signalScene(detail) {
-    window.GameStrikeScenePending = Object.assign(window.GameStrikeScenePending || {}, { boot: detail });
-    window.dispatchEvent(new CustomEvent("gamestrike:boot", { detail }));
-  }
-  function stagger() {
-    [...document.querySelectorAll(".sidebar .row")].forEach((row, index) => row.style.setProperty("--i", String(index)));
-    const columns = state.metrics.columns || 7;
-    [...el.grid.children].forEach((node, index) => node.style.setProperty("--row", String(Math.floor(index / columns))));
-  }
-  function endAssembly() {
-    clearTimeout(assembleTimer);
-    document.body.classList.remove("assembling");
-    delete document.body.dataset.boot;
-  }
-  function skipBoot() {
-    sound.stopBoot();
-    signalScene({ action: "skip" });
-    if (!state.booted) finishBoot();
-    endAssembly();
-  }
-  function finishBoot({ assemble = false } = {}) {
-    if (state.booted) return;
-    state.booted = true;
-    clearTimeout(bootTimer);
-    if (assemble) {
-      document.body.classList.add("assembling");
-      stagger();
-    }
-    el.boot.classList.add("done");
-    setView(state.detailId ? "detail" : "library", state.capturing);
-    drawFrame();
-    if (state.loaded) render({ focus: !state.dialog });
-  }
-  function startBoot() {
-    let switched = false;
-    try { switched = sessionStorage.getItem("gamestrike-skip-boot") === "1"; sessionStorage.removeItem("gamestrike-skip-boot"); } catch (_) { /* plays the boot */ }
-    const cinema = !switched && !reduceMotion() && Boolean(window.WebGL2RenderingContext);
-    if (cinema) {
-      document.body.dataset.boot = "cinema";
-      const start = performance.now();
-      signalScene({ action: "play", start });
-      sound.bootSounds(start);
-      bootTimer = setTimeout(() => finishBoot({ assemble: true }), CINEMA.assemble);
-      assembleTimer = setTimeout(endAssembly, CINEMA.end + 200);
-    } else {
-      signalScene({ action: "skip" });
-      bootTimer = setTimeout(finishBoot, switched || reduceMotion() ? 0 : BOOT_MS);
-      if (!switched && reduceMotion()) document.getElementById("stage")?.animate?.([{ opacity: 0 }, { opacity: 1 }], { duration: 240, easing: "ease-out" });
-    }
-    for (const type of ["keydown", "mousedown"]) {
-      window.addEventListener(type, (event) => {
-        if (state.booted && !document.body.classList.contains("assembling")) return;
-        event.preventDefault();
-        event.stopImmediatePropagation();
-        skipBoot();
-      }, { capture: true });
-    }
   }
 
   // ---------- helpers ----------
   const gameById = (id) => state.games.find((game) => game.id === id) || null;
   const isStore = (game) => game?.kind === "store";
+  const canRemove = (game) => Boolean(game) && (!isStore(game) || game.store === "custom");
+  const platformKey = (game) => (isStore(game) ? (game.store || "custom") : "html");
   const kindLabel = (game) => (game.source_kind === "zip" ? "ZIP archive" : "HTML file");
   const kickerFor = (game) => (isStore(game) ? core.storeName(game.store) : core.cleanSource(game.source) || kindLabel(game));
+  const launchLabel = (game) => (!game ? "Launch" : isStore(game) ? (game.store === "custom" ? "Launch program" : `Launch via ${core.storeName(game.store)}`) : "Play offline");
   const label = (list, key) => list.find(([k]) => k === key)?.[1] || "";
   const plural = (count, one, many) => `${count} ${count === 1 ? one : many}`;
 
+  const TOAST_ICONS = {
+    info: '<circle cx="12" cy="12" r="9"/><path d="m9 12 2 2 4-4"/>',
+    error: '<path d="M12 3 2.8 19.5a1 1 0 0 0 .9 1.5h16.6a1 1 0 0 0 .9-1.5z"/><path d="M12 9v4.5"/><circle cx="12" cy="17" r="0.8" fill="currentColor" stroke="none"/>',
+  };
+  function dismissToast() {
+    clearTimeout(toast.timer);
+    el.toast.hidden = true;
+  }
   function toast(message, isError = false) {
-    el.toast.textContent = message;
+    if ($("toast-text")) $("toast-text").textContent = message;
+    else el.toast.textContent = message;
+    if ($("toast-icon")) $("toast-icon").innerHTML = isError ? TOAST_ICONS.error : TOAST_ICONS.info;
     el.toast.classList.toggle("error", isError);
     el.toast.hidden = false;
     if (isError) sound.play("error");
     clearTimeout(toast.timer);
-    toast.timer = setTimeout(() => { el.toast.hidden = true; }, isError ? 9000 : 5000);
+    toast.timer = setTimeout(dismissToast, isError ? 9000 : 5000);
   }
+  $("toast-close")?.addEventListener("click", dismissToast);
 
   const ICONS = {
     all: '<rect x="3.5" y="3.5" width="7" height="7" rx="1.3"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.3"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.3"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.3"/>',
@@ -280,6 +238,9 @@
     tag: '<path d="M3.5 12.5V4.5h8l9 9-8 8z"/><circle cx="8" cy="8.5" r="1.5"/>',
     pad: '<path d="M7 8h10a4 4 0 0 1 4 4.5l-.6 3A2.6 2.6 0 0 1 16 17l-2-2h-4l-2 2a2.6 2.6 0 0 1-4.4-1.5l-.6-3A4 4 0 0 1 7 8z"/><path d="M8 11v3M6.5 12.5h3M15.5 12h.01M17.5 13.5h.01"/>',
     bolt: '<path d="M13 3 5 13.5h6L10 21l8-10.5h-6z"/>',
+    shield: '<path d="M12 3 4 6.5v5.5c0 4.6 3.3 8.1 8 9.5 4.7-1.4 8-4.9 8-9.5V6.5z"/><path d="m9 12 2 2 4-4"/>',
+    launch: '<path d="M14 4h6v6"/><path d="M10 14 20 4"/><path d="M20 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h5"/>',
+    copy: '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/>',
     "store-steam": '<path d="M7 20c-2-3 2-5 0-8s2-5 0-8M12 20c-2-3 2-5 0-8s2-5 0-8M17 20c-2-3 2-5 0-8s2-5 0-8"/>',
     "store-epic": '<path d="M12 3 19.5 6v6c0 4.4-3.2 7.6-7.5 9-4.3-1.4-7.5-4.6-7.5-9V6z"/><path d="M12 8v8"/>',
     "store-ea": '<path d="M12 3l9 9-9 9-9-9z"/><path d="M12 8l4 4-4 4-4-4z"/>',
@@ -311,36 +272,96 @@
 
   // ---------- sidebar ----------
   function sidebarItems() {
-    return [document.querySelector(".search-row"), ...el.filters.querySelectorAll(".row"), $("add-game"), $("open-stores"), $("settings"), $("power")].filter(Boolean);
+    return [...el.filters.querySelectorAll(".row"), $("open-stores"), $("settings"), $("power")].filter(Boolean);
+  }
+
+  function groupLabelFor(filter) {
+    if (filter.key === "hidden") return "Hidden";
+    if (filter.group === "Stores") return "Platforms";
+    if (filter.group === "Sources") return "Sources";
+    return "Library";
+  }
+
+  function renderLibraryMix() {
+    const box = $("library-mix");
+    const bar = $("mix-bar");
+    const summary = $("mix-summary");
+    if (!box || !bar || !summary) return;
+    const active = state.games.filter((g) => !g.hidden);
+    if (!active.length) {
+      box.hidden = true;
+      return;
+    }
+    const counts = new Map();
+    for (const game of active) {
+      const key = platformKey(game);
+      counts.set(key, (counts.get(key) || 0) + 1);
+    }
+    const entries = [...counts.entries()].sort((a, b) => b[1] - a[1]);
+    box.hidden = false;
+    summary.textContent = `${plural(active.length, "title", "titles")} · ${plural(entries.length, "source", "sources")}`;
+    bar.replaceChildren(...entries.map(([key, count]) => {
+      const seg = document.createElement("span");
+      seg.className = "mix-seg";
+      seg.dataset.platform = key;
+      seg.style.flex = `${count} 0 0`;
+      const name = key === "html" ? "HTML games" : core.storeName(key);
+      seg.title = `${name}: ${plural(count, "game", "games")}`;
+      return seg;
+    }));
   }
 
   function renderFilters() {
     state.filters = core.buildFilters(state.games);
     if (!state.filters.some((filter) => filter.key === state.filter)) state.filter = "all";
-    const nodes = state.filters.map((filter) => {
+    const nodes = [];
+    let currentGroup = null;
+    for (const filter of state.filters) {
+      const group = groupLabelFor(filter);
+      if (group !== currentGroup) {
+        currentGroup = group;
+        const head = document.createElement("div");
+        head.className = "filter-group-head";
+        head.setAttribute("role", "presentation");
+        head.textContent = group;
+        nodes.push(head);
+      }
       const button = document.createElement("button");
       button.type = "button";
       button.className = "row";
       button.dataset.filter = filter.key;
-      button.tabIndex = -1;
+      button.tabIndex = filter.key === state.filter ? 0 : -1;
       button.setAttribute("aria-current", String(filter.key === state.filter));
       button.setAttribute("aria-label", `${filter.label}, ${plural(filter.count, "game", "games")}`);
+      if (filter.key.startsWith("store:") || filter.key === "html") {
+        const dot = document.createElement("span");
+        dot.className = "platform-dot";
+        dot.dataset.platform = filter.key === "html" ? "html" : filter.key.slice(6);
+        dot.setAttribute("aria-hidden", "true");
+        button.append(dot);
+      } else {
+        button.append(svgIcon(iconFor(filter)));
+      }
       const name = document.createElement("span");
       name.className = "row-label";
       name.textContent = filter.label;
       const count = document.createElement("span");
       count.className = "count";
       count.textContent = String(filter.count);
-      button.append(svgIcon(iconFor(filter)), name, count);
-      button.addEventListener("click", () => { setFilter(filter.key); state.zone = "grid"; layoutFocus(true); });
-      return button;
-    });
+      button.append(name, count);
+      button.addEventListener("click", () => {
+        setFilter(filter.key);
+        state.zone = "grid";
+        layoutFocus(true);
+      });
+      nodes.push(button);
+    }
     el.filters.replaceChildren(...nodes);
+    renderLibraryMix();
     requestAnimationFrame(fitFilters);
   }
 
   function fitFilters() {
-    el.sidebar.classList.toggle("scrolls", el.filters.scrollHeight > el.filters.clientHeight + 2);
     const list = el.filters;
     const current = list.querySelector('[aria-current="true"]');
     if (!current) return;
@@ -377,15 +398,32 @@
     }
   }
 
-  // ---------- grid ----------
+  // ---------- grid & lazy cover observer ----------
+  const coverObserver = window.IntersectionObserver
+    ? new IntersectionObserver((entries) => {
+      for (const entry of entries) {
+        if (!entry.isIntersecting) continue;
+        paintTileArt(entry.target);
+        coverObserver.unobserve(entry.target);
+      }
+    }, { root: el.grid, rootMargin: "220px 0px" })
+    : null;
+
+  function paintTileArt(node) {
+    const art = node.querySelector(".tile-art");
+    if (!art || art.firstChild) return;
+    const game = state.visible[Number(node.dataset.index)];
+    if (game) art.append(coverNode(game, 240, 320));
+  }
+
   function renderGrid() {
     state.visible = core.applyFilter(state.games, state.filter, state.query, state.sort);
     const filter = state.filters.find((entry) => entry.key === state.filter);
     el.title.textContent = state.query ? `Search: “${state.query}”` : filter?.label || "All games";
     el.count.textContent = `${plural(state.visible.length, "game", "games")} · ${label(SORTS, state.sort)}`;
     syncToolbar();
+    coverObserver?.disconnect();
     el.grid.replaceChildren(...state.visible.map((game, index) => tile(game, index)));
-    if (document.body.classList.contains("assembling")) stagger();
     const empty = !state.visible.length;
     el.empty.hidden = !empty || !state.loaded;
     el.grid.hidden = empty;
@@ -393,11 +431,12 @@
       const none = !state.games.length;
       $("empty-title").textContent = none ? (state.scanning ? "Scanning local game libraries…" : "Your library is empty") : state.query ? "No matching titles" : "Nothing in this collection";
       $("empty-copy").textContent = none
-        ? "Import a local .html or .zip game to run in an isolated offline player, add any desktop executable, or scan installed Steam, Epic, EA, GOG, Ubisoft, Battle.net, and Microsoft Store libraries."
-        : state.query ? `No game title matches “${state.query}”.` : state.filter === "favorites" ? "Star any game in the inspector or press F to pin it to Favorites." : "Launch a game and it will appear here.";
+        ? "Import a local HTML or ZIP game to play offline, add a desktop executable, or scan installed PC store libraries."
+        : state.query ? `No game title matches “${state.query}”.` : state.filter === "favorites" ? "Mark any game as a favorite in the inspector or press F." : "Launch a game and it will appear here.";
       $("empty-action").textContent = none ? "Add a game" : state.query ? "Clear search" : "Show all games";
       $("empty-action").dataset.action = none ? "add" : state.query ? "clear" : "all";
       if ($("empty-scan")) $("empty-scan").hidden = !none || state.scanning;
+      if ($("empty-hint")) $("empty-hint").hidden = !none;
     }
     state.gridIndex = Math.min(Math.max(state.gridIndex, 0), Math.max(0, state.visible.length - 1));
   }
@@ -417,13 +456,15 @@
   function generated(game, width, height) {
     const ratio = Math.min(2, window.devicePixelRatio || 1);
     if (!window.GameStrikeCovers) return document.createElement("canvas");
-    return window.GameStrikeCovers.canvasFor(game, kickerFor(game), Math.max(96, width) * ratio, Math.max(128, height) * ratio);
+    return window.GameStrikeCovers.canvasFor(game, kickerFor(game), Math.max(120, width) * ratio, Math.max(160, height) * ratio);
   }
-  function tileSize() {
-    if (state.layout === "list") return [72, 96];
-    const first = el.grid.querySelector(".tile-art");
-    if (first?.clientWidth && first?.clientHeight) return [first.clientWidth, first.clientHeight];
-    return [180, 240];
+
+  function badge(kind, content) {
+    const node = document.createElement("span");
+    node.className = `badge ${kind}`;
+    if (typeof content === "string") node.textContent = content;
+    else node.append(content);
+    return node;
   }
 
   function tile(game, index) {
@@ -432,15 +473,14 @@
     node.className = "tile";
     node.dataset.index = String(index);
     node.dataset.id = game.id;
+    node.dataset.platform = platformKey(game);
     node.setAttribute("role", "option");
     node.tabIndex = -1;
-    const frame = document.createElement("span");
-    frame.className = "tile-frame";
     const art = document.createElement("span");
     art.className = "tile-art";
     const badges = document.createElement("span");
     badges.className = "tile-badges";
-    if (game.favorite) badges.append(badge("fav", "★"));
+    if (game.favorite) badges.append(badge("fav", svgIcon(ICONS.star, "badge-star")));
     if (game.id === state.running) badges.append(badge("playing", "Playing"));
     if (isStore(game) && !game.installed) badges.append(badge("missing", "Not installed"));
     else if (!game.files_ok) badges.append(badge("missing", "Missing"));
@@ -460,38 +500,46 @@
       metaNode.textContent = `${originLabel} · ${activityLabel}`;
     }
     body.append(titleNode, metaNode);
-    node.append(frame, art, badges, body);
+    node.append(art, badges, body);
     node.setAttribute("aria-label", `${game.title}. ${statusFor(game)}.${game.favorite ? " Favorite." : ""}`);
-    let launchOnDoubleClick = false;
+    // Desktop library standard: single-click selects, double-click launches once.
     node.addEventListener("click", (event) => {
-      // A double-click also emits two clicks. A selected tile already plays on the first one;
-      // an unselected tile selects first and plays once when the double-click completes.
       if (event.detail > 1) return;
-      launchOnDoubleClick = !(state.zone === "grid" && Number(node.dataset.index) === state.gridIndex);
-      if (!launchOnDoubleClick) launch(game);
-      else { state.zone = "grid"; state.gridIndex = Number(node.dataset.index); sound.play("move"); layoutFocus(true); }
+      const targetIndex = Number(node.dataset.index);
+      const changed = state.zone !== "grid" || state.gridIndex !== targetIndex;
+      state.zone = "grid";
+      state.gridIndex = targetIndex;
+      if (changed) sound.play("move");
+      layoutFocus(true);
     });
-    node.addEventListener("dblclick", () => { if (launchOnDoubleClick) launch(game, false); });
-    node.addEventListener("contextmenu", (event) => { event.preventDefault(); state.zone = "grid"; state.gridIndex = Number(node.dataset.index); openDetail(); });
+    node.addEventListener("dblclick", () => {
+      state.zone = "grid";
+      state.gridIndex = Number(node.dataset.index);
+      layoutFocus(false);
+      launch(game, false);
+    });
+    node.addEventListener("contextmenu", (event) => {
+      event.preventDefault();
+      state.zone = "grid";
+      state.gridIndex = Number(node.dataset.index);
+      layoutFocus(false);
+      openDetail();
+    });
     return node;
-  }
-  // Covers are painted once the tiles have a size, nearest first.
-  function paintCovers() {
-    const [width, height] = tileSize();
-    const tiles = [...el.grid.children];
-    tiles.forEach((node, index) => {
-      const art = node.querySelector(".tile-art");
-      if (!art || art.firstChild) return;
-      const game = state.visible[index];
-      if (game) art.append(coverNode(game, width, height));
-    });
   }
 
-  function badge(kind, text) {
-    const node = document.createElement("span");
-    node.className = `badge ${kind}`;
-    node.textContent = text;
-    return node;
+  function paintCovers(eager = false) {
+    const tiles = [...el.grid.children];
+    if (eager || state.capturing || !coverObserver) {
+      tiles.forEach((node) => paintTileArt(node));
+      return;
+    }
+    // Paint the first screen eagerly so initial view is instant, observe the rest.
+    const eagerCount = Math.max(12, (state.metrics.columns || 4) * 3);
+    tiles.forEach((node, index) => {
+      if (index < eagerCount) paintTileArt(node);
+      else coverObserver.observe(node);
+    });
   }
 
   function gridColumns() {
@@ -506,6 +554,46 @@
 
   function statusFor(game) {
     return core.gameStatus(game, state.running);
+  }
+
+  function copyPath(path) {
+    if (!path) return;
+    if (navigator.clipboard?.writeText) {
+      navigator.clipboard.writeText(path).then(() => toast("Path copied to clipboard.")).catch(() => toast("Could not copy path.", true));
+    } else {
+      toast("Path copied.");
+    }
+  }
+
+  function facts(list) {
+    return list.map(([name, value, kind]) => {
+      const box = document.createElement("div");
+      const dt = document.createElement("dt");
+      dt.textContent = name;
+      const dd = document.createElement("dd");
+      if (kind === "path") {
+        box.className = "wide";
+        const row = document.createElement("div");
+        row.className = "path-row";
+        const text = document.createElement("span");
+        text.className = "path-text";
+        text.textContent = value;
+        text.title = value;
+        const copyBtn = document.createElement("button");
+        copyBtn.type = "button";
+        copyBtn.className = "path-copy";
+        copyBtn.setAttribute("aria-label", `Copy ${name.toLowerCase()}`);
+        copyBtn.title = "Copy path";
+        copyBtn.append(svgIcon(ICONS.copy, "copy-svg"));
+        copyBtn.addEventListener("click", () => copyPath(value));
+        row.append(text, copyBtn);
+        dd.append(row);
+      } else {
+        dd.textContent = value;
+      }
+      box.append(dt, dd);
+      return box;
+    });
   }
 
   // Live right-hand studio inspector synchronization.
@@ -524,6 +612,7 @@
     content.hidden = false;
     empty.hidden = true;
     const storeGame = isStore(game);
+    const custom = storeGame && game.store === "custom";
     const ready = storeGame ? game.installed : game.files_ok;
     const busy = Boolean(state.running) || state.launching;
     const artKey = `${game.id}:${game.cover || ""}:${game.cover_version || 0}:${game.title}`;
@@ -531,6 +620,7 @@
       inspectorGameKey = artKey;
       $("insp-art").replaceChildren(coverNode(game, 168, 224));
     }
+    if ($("insp-origin-dot")) $("insp-origin-dot").dataset.platform = platformKey(game);
     $("insp-kicker").textContent = kickerFor(game);
     const pill = $("insp-status-pill");
     pill.className = "insp-status-pill";
@@ -538,51 +628,80 @@
       pill.textContent = "Playing";
       pill.classList.add("running");
     } else if (ready) {
-      pill.textContent = storeGame ? "Installed" : "Offline isolated";
+      pill.textContent = storeGame ? "Installed" : "Offline ready";
       pill.classList.add("ready");
     } else {
       pill.textContent = storeGame ? "Not installed" : "Files missing";
       pill.classList.add("warn");
     }
     $("insp-title").textContent = game.title;
-    $("insp-play").textContent = storeGame ? `Launch via ${core.storeName(game.store)}` : "Play offline";
+    $("insp-play").textContent = launchLabel(game);
     $("insp-play").disabled = storeGame ? !game.installed : busy || !game.files_ok;
     $("insp-network").hidden = storeGame;
     $("insp-network").disabled = busy || !game.files_ok;
     $("insp-folder").hidden = !storeGame;
     $("insp-folder").disabled = !game.install_path;
-    $("insp-favorite").textContent = game.favorite ? "★ Favorited" : "☆ Favorite";
     $("insp-favorite").setAttribute("aria-pressed", String(Boolean(game.favorite)));
+    if ($("insp-favorite-label")) $("insp-favorite-label").textContent = game.favorite ? "Favorited" : "Favorite";
+
+    // Signature Runtime & Isolation Strip
+    const iso = $("insp-isolation");
+    if (iso) {
+      iso.classList.toggle("warn", !ready);
+      if ($("iso-icon")) $("iso-icon").innerHTML = storeGame ? ICONS.launch : ICONS.shield;
+      if ($("iso-title")) {
+        $("iso-title").textContent = !ready
+          ? (storeGame ? "Installation required" : "Missing game files")
+          : storeGame
+            ? (custom ? "Direct local executable" : `${core.storeName(game.store)} launch`)
+            : "Offline isolated player";
+      }
+      const note = $("insp-note");
+      note.textContent = !ready
+        ? (storeGame ? `Install ${game.title} in ${core.storeName(game.store)}, then rescan store libraries.` : "The game files are missing from the library folder. Remove this entry and re-import the original file.")
+        : storeGame
+          ? (custom ? "Starts this executable directly on your computer using your configured launch options." : `Launches through your local ${core.storeName(game.store)} installation with no store sign-in required.`)
+          : "Plays offline in a dedicated player window with separate local saves.";
+      const meter = $("iso-meter");
+      if (meter) {
+        if (storeGame) {
+          meter.hidden = true;
+        } else {
+          meter.hidden = false;
+          const totalHtmlBytes = state.games.reduce((sum, g) => sum + (g.save_bytes || 0), 0);
+          const pct = game.save_bytes ? Math.max(8, Math.min(100, Math.round((game.save_bytes / Math.max(totalHtmlBytes, game.save_bytes)) * 100))) : 0;
+          if ($("iso-meter-value")) $("iso-meter-value").textContent = core.formatBytes(game.save_bytes);
+          if ($("iso-meter-fill")) $("iso-meter-fill").style.width = `${pct}%`;
+        }
+      }
+    }
 
     $("insp-facts").replaceChildren(...facts(storeGame ? [
       ["Platform", core.storeName(game.store)],
-      ["Launch method", game.launch_kind === "uri" ? `${core.storeName(game.store)} protocol` : "Direct executable"],
+      ["Launch", game.launch_kind === "uri" ? `${core.storeName(game.store)} launcher` : "Direct executable"],
       ["Plays", String(game.play_count || 0)],
       ["Last played", core.formatWhen(game.last_played)],
-      ...(game.install_path ? [["Location", game.install_path, "path"]] : []),
+      ...(game.install_path ? [["Install folder", game.install_path, "path"]] : []),
     ] : [
       ["Format", kindLabel(game)],
-      ["Source tag", core.cleanSource(game.source) || "Local import"],
+      ["Source", core.cleanSource(game.source) || "Local import"],
       ["Plays", String(game.play_count || 0)],
       ["Last played", core.formatWhen(game.last_played)],
-      ["Save profile", core.formatBytes(game.save_bytes)],
+      ["Save data", core.formatBytes(game.save_bytes)],
       ["Added", game.added_at ? core.formatWhen(game.added_at) : "Earlier"],
     ]));
 
+    if ($("insp-undo-cover")) $("insp-undo-cover").hidden = !game.cover_undo;
+    if ($("insp-reset-cover")) $("insp-reset-cover").hidden = game.cover !== "custom";
+    if ($("insp-source")) $("insp-source").hidden = storeGame;
+    if ($("insp-args")) $("insp-args").hidden = !custom;
+    if ($("insp-workdir")) $("insp-workdir").hidden = !custom;
     $("insp-saves").hidden = storeGame;
     $("insp-saves").disabled = !game.save_bytes || game.id === state.running;
     $("insp-hide").hidden = !storeGame;
-    $("insp-hide").textContent = game.hidden ? "Unhide" : "Hide";
-    $("insp-remove").hidden = storeGame && game.store !== "custom";
+    $("insp-hide").textContent = game.hidden ? "Show in library" : "Hide game";
+    $("insp-remove").hidden = !canRemove(game);
     $("insp-remove").disabled = game.id === state.running;
-
-    const note = $("insp-note");
-    note.classList.toggle("warn", !ready);
-    note.textContent = !ready
-      ? (storeGame ? `Install ${game.title} in ${core.storeName(game.store)}, then rescan store libraries.` : "Game entry files are missing from the library folder. Remove and re-import the archive.")
-      : storeGame
-        ? "Launches directly via validated store URI or executable without shell interpolation."
-        : "Runs in a separate gamestrike-player process with network blocked by CSP + loopback proxy.";
   }
 
   function updateNow() {
@@ -591,14 +710,14 @@
     status.classList.remove("warn");
     if (state.zone === "sidebar" && !state.detailId) {
       const node = sidebarItems()[state.sideIndex];
-      el.nowTitle.textContent = node?.querySelector(".row-label")?.textContent || (node?.classList.contains("search-row") ? "Search library" : "Navigation");
-      el.nowStatus.textContent = node?.dataset.filter ? `${node.querySelector(".count")?.textContent || 0} games` : "Use Up/Down arrows and Enter";
+      el.nowTitle.textContent = node?.querySelector(".row-label")?.textContent || "Navigation";
+      el.nowStatus.textContent = node?.dataset.filter ? `${node.querySelector(".count")?.textContent || 0} games` : "Press Enter to open";
       el.nowIcon.innerHTML = ICONS.all;
       return;
     }
     if (!game) {
       el.nowTitle.textContent = state.games.length ? "No matching games" : "Library empty";
-      el.nowStatus.textContent = state.scanning ? "Scanning local stores…" : "Offline HTML isolation ready";
+      el.nowStatus.textContent = state.scanning ? "Scanning local stores…" : "Ready for local games";
       el.nowIcon.innerHTML = ICONS.all;
       return;
     }
@@ -611,28 +730,30 @@
 
   function updatePrompts() {
     const set = (button, text, key, on = true) => {
+      const btn = document.querySelector(`.prompt[data-button="${button}"]`);
+      if (!btn) return;
       $(`label-${button}`).textContent = text;
       if (key) $(`key-${button}`).textContent = key;
-      document.querySelector(`.prompt[data-button="${button}"]`).classList.toggle("off", !on);
+      btn.disabled = !on;
     };
     const game = focusedGame();
     if (state.detailId) {
-      set("a", "Select", "Enter");
-      set("b", "Back", "Esc");
+      set("a", "Select", "Enter", true);
+      set("b", "Back", "Esc", true);
       if (isStore(game)) set("x", "Folder", "O", Boolean(game?.install_path));
       else set("x", "Network", "N", !state.running);
-      set("y", "Favorite", "F");
+      set("y", "Favorite", "F", Boolean(game));
       set("menu", "Manage", "I", false);
     } else if (state.zone === "sidebar") {
-      set("a", "Select", "Enter");
-      set("b", "Back", "Esc");
-      set("x", "Games", "Tab", state.visible.length > 0);
+      set("a", "Select", "Enter", true);
+      set("b", "Back", "Esc", true);
+      set("x", "Games", "F6", state.visible.length > 0);
       set("y", "Sort", "S", state.filter !== "recent");
-      set("menu", "Manage", "I", false);
+      set("menu", "Manage", "I", Boolean(game));
     } else {
       set("a", "Launch", "Enter", Boolean(game) && (isStore(game) ? game.installed : game.files_ok));
-      set("b", "Back", "Esc");
-      set("x", "Filter", "Tab");
+      set("b", "Back", "Esc", Boolean(state.query) || state.filter !== "all");
+      set("x", "Filters", "F6", true);
       set("y", "Sort", "S", state.filter !== "recent");
       set("menu", "Manage", "I", Boolean(game));
     }
@@ -649,29 +770,32 @@
       node.setAttribute("aria-selected", String(on));
       node.tabIndex = on ? 0 : -1;
     });
+    const filterButtons = [...el.filters.querySelectorAll(".row")];
     const items = sidebarItems();
-    state.sideIndex = Math.min(Math.max(state.sideIndex, 0), items.length - 1);
+    state.sideIndex = Math.min(Math.max(state.sideIndex, 0), Math.max(0, items.length - 1));
     items.forEach((node, index) => {
       node.classList.toggle("focused", state.zone === "sidebar" && index === state.sideIndex);
-      if (node.parentElement === el.filters) node.tabIndex = state.zone === "sidebar" && index === state.sideIndex ? 0 : -1;
     });
+    // Roving tabindex for filter list so Tab enters cleanly on the active filter
+    const activeFilter = el.filters.querySelector('[aria-current="true"]') || filterButtons[0];
+    filterButtons.forEach((node) => { node.tabIndex = node === activeFilter ? 0 : -1; });
+
     updateNow();
     updatePrompts();
     updateInspector();
     if (!focus || state.dialog || state.detailId || !state.booted) return;
     const target = state.zone === "grid" ? tiles[state.gridIndex] : items[state.sideIndex];
     if (target) {
-      const focusTarget = target.classList.contains("search-row") ? el.search : target;
-      focusTarget.focus({ preventScroll: true });
+      target.focus({ preventScroll: true });
       target.scrollIntoView({ block: "nearest", inline: "nearest", behavior: reduceMotion() || state.capturing ? "auto" : "smooth" });
     } else if (state.zone === "grid") {
-      $("empty-action").focus({ preventScroll: true });
+      $("empty-action")?.focus({ preventScroll: true });
     }
   }
 
   function focusedGame() {
     if (state.detailId) return gameById(state.detailId);
-    return state.zone === "grid" ? state.visible[state.gridIndex] || null : (state.visible[state.gridIndex] || null);
+    return state.visible[state.gridIndex] || null;
   }
 
   function render({ focus = true } = {}) {
@@ -685,8 +809,39 @@
     if (state.detailId && !gameById(state.detailId)) closeDetail({ restore: false, silent: true });
     if (state.detailId) renderDetail();
     layoutFocus(focus);
-    requestAnimationFrame(paintCovers);
+    requestAnimationFrame(() => paintCovers());
   }
+
+  // Track zone naturally when Tab/pointer moves focus across landmarks
+  document.addEventListener("focusin", (event) => {
+    const target = event.target;
+    if (!target || state.dialog || state.detailId) return;
+    if (el.grid.contains(target) && target.classList?.contains("tile")) {
+      state.zone = "grid";
+      state.gridIndex = Number(target.dataset.index) || 0;
+      document.body.dataset.zone = "grid";
+      [...el.grid.children].forEach((n, i) => {
+        const on = i === state.gridIndex;
+        n.classList.toggle("focused", on);
+        n.setAttribute("aria-selected", String(on));
+        n.tabIndex = on ? 0 : -1;
+      });
+      updateNow();
+      updatePrompts();
+      updateInspector();
+    } else if (el.sidebar.contains(target)) {
+      const items = sidebarItems();
+      const idx = items.indexOf(target);
+      if (idx >= 0) {
+        state.zone = "sidebar";
+        state.sideIndex = idx;
+        document.body.dataset.zone = "sidebar";
+        items.forEach((n, i) => n.classList.toggle("focused", i === idx));
+        updateNow();
+        updatePrompts();
+      }
+    }
+  });
 
   // ---------- navigation ----------
   function navigate(direction) {
@@ -707,7 +862,8 @@
 
   function toSidebar() {
     state.zone = "sidebar";
-    state.sideIndex = Math.max(0, sidebarItems().findIndex((node) => node.dataset.filter === state.filter));
+    const items = sidebarItems();
+    state.sideIndex = Math.max(0, items.findIndex((node) => node.dataset.filter === state.filter));
     sound.play("zone");
     layoutFocus(true);
   }
@@ -716,8 +872,12 @@
     else toSidebar();
   }
 
+  function focusableIn(container) {
+    return [...container.querySelectorAll("button, input, [tabindex='0']")].filter((node) => !node.disabled && node.offsetParent !== null && !node.closest("[hidden]"));
+  }
+
   function moveWithin(container, direction) {
-    const items = [...container.querySelectorAll("button, input")].filter((node) => !node.disabled && node.offsetParent !== null && !node.closest("[hidden]"));
+    const items = focusableIn(container);
     if (!items.length) return;
     const index = items.indexOf(document.activeElement);
     const step = direction === "left" || direction === "up" ? -1 : 1;
@@ -729,18 +889,18 @@
     if (state.zone === "sidebar") {
       const node = sidebarItems()[state.sideIndex];
       if (!node) return;
-      if (node.classList.contains("search-row")) { el.search.focus(); el.search.select(); return; }
       if (node.dataset.filter) { setFilter(node.dataset.filter); state.zone = "grid"; layoutFocus(true); }
       else node.click();
       return;
     }
     const game = state.visible[state.gridIndex] || null;
     if (game) launch(game);
-    else $("empty-action").click();
+    else $("empty-action")?.click();
   }
 
   function back() {
     if (state.detailId) return state.saves ? showSaves(false) : closeDetail();
+    if (isNarrow() && state.drawerOpen) { toggleInspector(false); sound.play("back"); return; }
     if (state.zone === "sidebar") { if (state.visible.length) { state.zone = "grid"; sound.play("back"); layoutFocus(true); } return; }
     if (state.query) { setQuery(""); sound.play("back"); return; }
     if (state.filter !== "all") { setFilter("all"); sound.play("back"); }
@@ -754,13 +914,16 @@
   }
 
   // ---------- detail ----------
+  let detailReturnFocus = null;
   function openDetail() {
     const game = state.visible[state.gridIndex] || null;
     if (!game) return;
+    detailReturnFocus = document.activeElement;
     state.detailId = game.id;
     state.saves = false;
     renderDetail();
-    cradle(game);
+    const card = document.querySelector(".cradle-card");
+    if (card) card.replaceChildren(coverNode(game, 352, 472));
     el.detail.removeAttribute("inert");
     el.detail.setAttribute("aria-hidden", "false");
     setView("detail");
@@ -782,33 +945,23 @@
     if (!silent) sound.play("back");
     renderGrid();
     paintCovers();
-    if (restore) layoutFocus(true);
+    if (restore) {
+      if (detailReturnFocus && document.contains(detailReturnFocus) && detailReturnFocus.offsetParent !== null && !detailReturnFocus.disabled) {
+        layoutFocus(false);
+        detailReturnFocus.focus({ preventScroll: true });
+      } else {
+        layoutFocus(true);
+      }
+    }
   }
 
   function showSaves(on) {
     state.saves = on;
     $("saves").hidden = !on;
     $("info").hidden = on;
-    window.dispatchEvent(new CustomEvent("gamestrike:view", { detail: { view: on ? "saves" : "detail", instant: false } }));
     sound.play(on ? "open" : "back");
     renderDetail();
-    (on ? $("s-clear").disabled ? $("s-remove") : $("s-clear") : $("d-saves")).focus({ preventScroll: true });
-  }
-
-  function facts(list) {
-    return list.map(([name, value, kind]) => {
-      const box = document.createElement("div");
-      const dt = document.createElement("dt");
-      dt.textContent = name;
-      const dd = document.createElement("dd");
-      dd.textContent = value;
-      if (kind === "path") {
-        box.className = "wide";
-        dd.className = "path";
-      }
-      box.append(dt, dd);
-      return box;
-    });
+    (on ? ($("s-clear").disabled ? $("s-remove") : $("s-clear")) : $("d-saves")).focus({ preventScroll: true });
   }
 
   function renderDetail() {
@@ -816,8 +969,8 @@
     if (!game) return;
     el.title.textContent = game.title;
     el.count.textContent = `${state.visible.findIndex((g) => g.id === game.id) + 1} of ${state.visible.length}`;
-    $("detail-kicker").textContent = kickerFor(game);
     $("detail-title").textContent = game.title;
+    if ($("detail-origin")) $("detail-origin").textContent = kickerFor(game);
     const storeGame = isStore(game);
     const custom = storeGame && game.store === "custom";
     for (const id of ["d-network", "d-source", "d-saves"]) $(id).hidden = storeGame;
@@ -828,7 +981,7 @@
       [custom ? "Program folder" : "Install folder", game.install_path || "Not found", game.install_path ? "path" : ""],
       ["Plays", String(game.play_count || 0)],
       ["Last played", core.formatWhen(game.last_played)],
-      ...(custom ? [["Arguments", (game.args || []).join(" ") || "None", game.args?.length ? "path" : ""], ["Working folder", game.working_dir || "The program's folder", game.working_dir ? "path" : ""]] : [["Starts with", game.launch_kind === "uri" ? core.storeName(game.store) : "Executable"]]),
+      ...(custom ? [["Arguments", (game.args || []).join(" ") || "None", game.args?.length ? "path" : ""], ["Working folder", game.working_dir || "The program's folder", game.working_dir ? "path" : ""]] : [["Starts with", game.launch_kind === "uri" ? `${core.storeName(game.store)} launcher` : "Direct executable"]]),
       ["Discovered", game.added_at ? core.formatWhen(game.added_at) : "Earlier"],
     ] : [
       ["Source", core.cleanSource(game.source) || "Local import"],
@@ -840,27 +993,27 @@
     ]));
     const note = $("detail-note");
     note.classList.toggle("warn", storeGame ? !game.installed : !game.files_ok);
-    const coverText = game.cover === "custom" ? "custom user image" : game.cover === "auto" ? "bundled game artwork" : game.cover === "store" ? `${core.storeName(game.store)} local cache` : "procedural GameStrike box art";
+    const coverText = game.cover === "custom" ? "custom cover image" : game.cover === "auto" ? "bundled game artwork" : game.cover === "store" ? `${core.storeName(game.store)} local cache` : "generated GameStrike cover";
     note.textContent = storeGame
-      ? (game.installed ? `Cover source: ${coverText}. GameStrike records launches locally without store sign-in.` : `Not currently installed. Install via ${core.storeName(game.store)}, then rescan store libraries.`)
+      ? (game.installed ? `Artwork: ${coverText}. GameStrike records launches locally without signing in.` : `Not currently installed. Install via ${core.storeName(game.store)}, then rescan store libraries.`)
       : !game.files_ok ? "This game's files are missing. Remove it, then import the original file again."
       : game.id === state.running ? "Currently running in its own isolated player window."
       : state.running ? "Another HTML game is open. Close it before starting this title."
-      : `Cover source: ${coverText}. Runs offline by default in a dedicated per-origin WebView2 profile.`;
+      : `Artwork: ${coverText}. Plays offline by default with its own local save folder.`;
     const busy = Boolean(state.running) || state.launching;
-    $("d-play").textContent = storeGame ? "Launch game" : "Play offline";
+    $("d-play").textContent = launchLabel(game);
     $("d-play").disabled = storeGame ? !game.installed : busy || !game.files_ok;
     $("d-network").disabled = busy || !game.files_ok;
     $("d-folder").disabled = !game.install_path;
     $("d-hide").textContent = game.hidden ? "Show in library" : "Hide game";
-    $("d-favorite").textContent = game.favorite ? "★ Favorited" : "☆ Add to favorites";
     $("d-favorite").setAttribute("aria-pressed", String(Boolean(game.favorite)));
-    $("d-undo-cover").disabled = !game.cover_undo;
-    $("d-reset-cover").disabled = game.cover !== "custom";
-    $("saves-title").textContent = game.title;
+    if ($("d-favorite-label")) $("d-favorite-label").textContent = game.favorite ? "Favorited" : "Add to favorites";
+    $("d-undo-cover").hidden = !game.cover_undo;
+    $("d-reset-cover").hidden = game.cover !== "custom";
+    $("saves-title").textContent = `Saves for ${game.title}`;
     $("saves-facts").replaceChildren(...facts([
       ["Save data", core.formatBytes(game.save_bytes)],
-      ["Storage scope", "Isolated localStorage, IndexedDB, cookies"],
+      ["Storage scope", "Separate local save profile"],
       ["Last played", core.formatWhen(game.last_played)],
       ["Plays", String(game.play_count || 0)],
     ]));
@@ -879,7 +1032,7 @@
   function launch(game, network = false) {
     if (!game) return;
     if (isStore(game)) {
-      if (!game.installed) { toast(`${game.title} is not installed. Install it with ${core.storeName(game.store)}, then refresh the store libraries.`, true); return; }
+      if (!game.installed) { toast(`${game.title} is not installed. Install it with ${core.storeName(game.store)}, then rescan store libraries.`, true); return; }
       sound.play("launch");
       send({ type: "launch_store_game", id: game.id });
       return;
@@ -898,6 +1051,13 @@
     send({ type: "set_favorite", id: game.id, favorite: !game.favorite });
   }
 
+  function toggleHidden(game) {
+    if (!game || !isStore(game)) return;
+    sound.play("select");
+    send({ type: "set_hidden", id: game.id, hidden: !game.hidden });
+    if (!game.hidden && state.detailId === game.id) closeDetail();
+  }
+
   function cycleSort() {
     if (state.filter === "recent") return;
     state.sort = SORTS[(SORTS.findIndex(([key]) => key === state.sort) + 1) % SORTS.length][0];
@@ -912,9 +1072,6 @@
     state.style = style;
     if (persist && !state.capturing) store("gamestrike-style", style.key);
     document.body.dataset.variant = "orange";
-    window.GameStrikeCovers?.clearCache();
-    window.dispatchEvent(new CustomEvent("gamestrike:variant", { detail: { variant: "orange" } }));
-    drawFrame();
   }
 
   // ---------- dialogs ----------
@@ -924,7 +1081,8 @@
     source: { node: $("source-dialog"), first: "source-input" },
     reset: { node: $("reset-dialog"), first: "reset-cancel" },
     remove: { node: $("remove-dialog"), first: "remove-cancel" },
-    settings: { node: $("settings-dialog"), first: "settings-stores" },
+    settings: { node: $("settings-dialog"), first: "settings-theme" },
+    shortcuts: { node: $("shortcuts-dialog"), first: "shortcuts-close" },
     problems: { node: $("problems-dialog"), first: "problems-close" },
     about: { node: $("about-dialog"), first: "close-about" },
     add: { node: $("add-dialog"), first: "add-program" },
@@ -936,16 +1094,30 @@
   let returnFocus = null;
 
   function settingsText() {
-    $("settings-sound").textContent = `Interface sounds: ${sound.enabled ? "On" : "Off"}`;
-    $("settings-sound").setAttribute("aria-pressed", String(sound.enabled));
+    if ($("settings-sound")) {
+      $("settings-sound").textContent = `Interface sounds: ${sound.enabled ? "On" : "Off"}`;
+      $("settings-sound").setAttribute("aria-pressed", String(sound.enabled));
+    }
+    if ($("settings-theme")) {
+      $("settings-theme").textContent = `Appearance: ${label(THEMES, state.themePref)}`;
+    }
   }
 
   function openDialog(name) {
     const game = GAME_DIALOGS.includes(name) ? focusedGame() : null;
     if (GAME_DIALOGS.includes(name) && !game) return;
-    if (name === "network" && (state.running || state.launching || !game.files_ok)) { if (state.running) toast("Another game is open. Close it first.", true); return; }
+    if (name === "network" && (isStore(game) || state.running || state.launching || !game.files_ok)) {
+      if (state.running) toast("Another game is open. Close it first.", true);
+      return;
+    }
+    if (name === "remove" && !canRemove(game)) {
+      toast(`${game.title} comes from ${core.storeName(game.store)}. Press H or choose Hide game to hide it from your library.`);
+      return;
+    }
+    if (name === "source" && isStore(game)) return;
+    if (name === "args" && !(isStore(game) && game.store === "custom")) return;
     if ((name === "reset" || name === "remove") && game.id === state.running) return;
-    if (name === "reset" && !game.save_bytes) return;
+    if (name === "reset" && (isStore(game) || !game.save_bytes)) return;
     if (state.dialog) closeDialog({ restore: false, silent: true });
     else returnFocus = document.activeElement;
     dialogGame = game;
@@ -958,8 +1130,8 @@
       $("remove-keep").checked = true;
       $("remove-keep-row").hidden = isStore(game);
       $("remove-copy").textContent = isStore(game)
-        ? "GameStrike removes this custom shortcut entry and its custom cover. The executable on disk is untouched."
-        : "GameStrike deletes its library copy of the game files. Your original download is not touched.";
+        ? "GameStrike removes this custom program entry and its custom cover. The executable on disk is untouched."
+        : "GameStrike removes its library copy of the game files. Your original download is never touched.";
     }
     if (name === "args") { $("args-input").value = (game.args || []).map((arg) => (/\s/.test(arg) ? `"${arg}"` : arg)).join(" "); $("args-title").textContent = `Arguments for ${game.title}`; }
     if (name === "stores") renderStoreSettings();
@@ -977,22 +1149,21 @@
     }
     state.dialog = name;
     dialogs[name].node.hidden = false;
-    window.dispatchEvent(new CustomEvent("gamestrike:view", { detail: { view: { settings: "settings", problems: "settings", about: "about" }[name] || (state.detailId ? "saves" : "settings"), instant: state.capturing } }));
     sound.play("open");
     const first = $(dialogs[name].first);
-    first.focus();
-    if (name === "rename" || name === "source" || name === "args") first.select();
+    first?.focus();
+    if (name === "rename" || name === "source" || name === "args") first?.select();
   }
 
   function closeDialog({ restore = true, silent = false } = {}) {
     if (!state.dialog) return;
     dialogs[state.dialog].node.hidden = true;
     state.dialog = null;
-    window.dispatchEvent(new CustomEvent("gamestrike:view", { detail: { view: state.detailId ? (state.saves ? "saves" : "detail") : "library", instant: false } }));
     if (!silent) sound.play("back");
     if (!restore) return;
     if (state.detailId && returnFocus && el.detail.contains(returnFocus) && !returnFocus.disabled) returnFocus.focus();
     else if (state.detailId) $("d-play").focus();
+    else if (returnFocus && document.contains(returnFocus) && returnFocus.offsetParent !== null && !returnFocus.disabled) returnFocus.focus({ preventScroll: true });
     else layoutFocus(true);
   }
 
@@ -1032,13 +1203,20 @@
     const keep = $("remove-keep").checked;
     closeDialog({ silent: true });
     closeDetail({ restore: false, silent: true });
-    if (game && isStore(game)) send({ type: "remove_program", id: game.id });
-    else if (game) send({ type: "remove_game", id: game.id, keep_saves: keep });
+    if (game && isStore(game) && game.store === "custom") send({ type: "remove_program", id: game.id });
+    else if (game && !isStore(game)) send({ type: "remove_game", id: game.id, keep_saves: keep });
     layoutFocus(true);
+  });
+  $("settings-theme")?.addEventListener("click", () => {
+    const next = THEMES[(THEMES.findIndex(([k]) => k === state.themePref) + 1) % THEMES.length][0];
+    sound.play("select");
+    applyTheme(next, true);
   });
   $("settings-sound").addEventListener("click", () => { sound.toggle(); settingsText(); });
   $("settings-problems").addEventListener("click", () => openDialog("problems"));
   $("settings-stores").addEventListener("click", () => openDialog("stores"));
+  $("settings-shortcuts")?.addEventListener("click", () => openDialog("shortcuts"));
+  $("shortcuts-close")?.addEventListener("click", () => closeDialog());
 
   function refreshStores() {
     if (state.scanning) return;
@@ -1089,7 +1267,7 @@
   $("problems-close").addEventListener("click", () => closeDialog());
   $("close-about").addEventListener("click", () => closeDialog());
   for (const { node } of Object.values(dialogs)) {
-    node.addEventListener("mousedown", (event) => { if (event.target === node) closeDialog(); });
+    node?.addEventListener("mousedown", (event) => { if (event.target === node) closeDialog(); });
   }
 
   // Full Detail Sheet actions.
@@ -1105,13 +1283,7 @@
   $("d-saves").addEventListener("click", () => showSaves(true));
   $("d-close").addEventListener("click", () => closeDetail());
   $("d-folder").addEventListener("click", () => { const game = detailGame(); if (game) send({ type: "open_install_folder", id: game.id }); });
-  $("d-hide").addEventListener("click", () => {
-    const game = detailGame();
-    if (!game) return;
-    sound.play("select");
-    send({ type: "set_hidden", id: game.id, hidden: !game.hidden });
-    if (!game.hidden) closeDetail();
-  });
+  $("d-hide").addEventListener("click", () => toggleHidden(detailGame()));
   $("d-args").addEventListener("click", () => openDialog("args"));
   $("d-workdir").addEventListener("click", () => { const game = detailGame(); if (game) { sound.play("open"); send({ type: "pick_working_folder", id: game.id }); } });
   $("d-remove-program").addEventListener("click", () => openDialog("remove"));
@@ -1127,19 +1299,26 @@
   $("insp-favorite")?.addEventListener("click", () => toggleFavorite(inspectedGame()));
   $("insp-more")?.addEventListener("click", () => openDetail());
   $("insp-cover")?.addEventListener("click", () => { const game = inspectedGame(); if (game) { sound.play("open"); send({ type: "pick_cover", id: game.id }); } });
+  $("insp-undo-cover")?.addEventListener("click", () => { const game = inspectedGame(); if (game) send({ type: "undo_cover", id: game.id }); });
+  $("insp-reset-cover")?.addEventListener("click", () => { const game = inspectedGame(); if (game) send({ type: "reset_cover", id: game.id }); });
   $("insp-rename")?.addEventListener("click", () => openDialog("rename"));
+  $("insp-source")?.addEventListener("click", () => openDialog("source"));
+  $("insp-args")?.addEventListener("click", () => openDialog("args"));
+  $("insp-workdir")?.addEventListener("click", () => { const game = inspectedGame(); if (game) { sound.play("open"); send({ type: "pick_working_folder", id: game.id }); } });
   $("insp-saves")?.addEventListener("click", () => openDialog("reset"));
-  $("insp-hide")?.addEventListener("click", () => { const game = inspectedGame(); if (game) { sound.play("select"); send({ type: "set_hidden", id: game.id, hidden: !game.hidden }); } });
+  $("insp-hide")?.addEventListener("click", () => toggleHidden(inspectedGame()));
   $("insp-remove")?.addEventListener("click", () => openDialog("remove"));
+  $("inspector-close")?.addEventListener("click", () => toggleInspector(false));
+  $("inspector-backdrop")?.addEventListener("click", () => toggleInspector(false));
 
   // Command Bar & Sidebar controls.
   $("toolbar-sort")?.addEventListener("click", () => cycleSort());
   $("view-grid-btn")?.addEventListener("click", () => { sound.play("select"); setLayout("grid"); });
   $("view-list-btn")?.addEventListener("click", () => { sound.play("select"); setLayout("list"); });
   $("toggle-inspector")?.addEventListener("click", () => { sound.play("select"); toggleInspector(); });
+  $("toolbar-shortcuts")?.addEventListener("click", () => openDialog("shortcuts"));
   $("toolbar-scan")?.addEventListener("click", () => refreshStores());
   $("toolbar-add")?.addEventListener("click", () => openDialog("add"));
-  $("add-game").addEventListener("click", () => openDialog("add"));
   $("open-stores")?.addEventListener("click", () => openDialog("stores"));
   $("settings").addEventListener("click", () => openDialog("settings"));
   $("power").addEventListener("click", () => { if (state.running) toast("Close the game first.", true); else send({ type: "quit" }); });
@@ -1148,10 +1327,19 @@
   $("empty-scan")?.addEventListener("click", () => refreshStores());
 
   el.search.addEventListener("input", () => setQuery(el.search.value));
-  el.search.addEventListener("focus", () => { state.zone = "sidebar"; state.sideIndex = 0; document.body.dataset.zone = "sidebar"; });
   el.search.addEventListener("keydown", (event) => {
-    if (event.key === "Enter" || event.key === "ArrowDown") { event.preventDefault(); event.stopPropagation(); if (event.key === "ArrowDown") { state.sideIndex = 1; layoutFocus(true); } else if (state.visible.length) { state.zone = "grid"; layoutFocus(true); } }
-    if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); if (el.search.value) setQuery(""); else if (state.visible.length) { state.zone = "grid"; layoutFocus(true); } }
+    if (event.key === "Enter" || event.key === "ArrowDown") {
+      event.preventDefault();
+      event.stopPropagation();
+      if (state.visible.length) { state.zone = "grid"; layoutFocus(true); }
+      else if (event.key === "ArrowDown") { toSidebar(); }
+    }
+    if (event.key === "Escape") {
+      event.preventDefault();
+      event.stopPropagation();
+      if (el.search.value) setQuery("");
+      else if (state.visible.length) { state.zone = "grid"; layoutFocus(true); }
+    }
   });
   $("empty-action").addEventListener("click", () => {
     const action = $("empty-action").dataset.action;
@@ -1159,9 +1347,11 @@
     else if (action === "clear") setQuery("");
     else setFilter("all");
   });
-  for (const prompt of document.querySelectorAll(".prompt")) prompt.addEventListener("click", () => handleAction(prompt.dataset.button));
+  for (const prompt of document.querySelectorAll(".prompt")) {
+    prompt.addEventListener("click", () => { if (!prompt.disabled) handleAction(prompt.dataset.button); });
+  }
 
-  // ---------- keyboard ----------
+  // ---------- keyboard (native Tab navigation preserved!) ----------
   document.addEventListener("keydown", (event) => {
     document.body.dataset.input = "keyboard";
     if (state.dialog) {
@@ -1186,31 +1376,60 @@
       if (event.key.toLowerCase() === "o" && isStore(detailGame())) { event.preventDefault(); $("d-folder").click(); }
       return;
     }
-    if (document.activeElement?.classList?.contains("splitter") && (event.key === "ArrowLeft" || event.key === "ArrowRight")) return;
+
+    const activeEl = document.activeElement;
+    const inGrid = Boolean(activeEl && el.grid.contains(activeEl));
+    const inSidebar = Boolean(activeEl && el.sidebar.contains(activeEl));
+    const isInteractiveOutsideGrid = Boolean(
+      activeEl && !inGrid && !inSidebar && activeEl !== document.body && activeEl !== document.documentElement,
+    );
+
+    if (activeEl?.classList?.contains("splitter") && (event.key === "ArrowLeft" || event.key === "ArrowRight")) return;
+
     const arrows = { ArrowLeft: "left", ArrowRight: "right", ArrowUp: "up", ArrowDown: "down", Home: "home", End: "end" };
-    if (arrows[event.key]) { event.preventDefault(); navigate(arrows[event.key]); return; }
+    if (arrows[event.key] && (inGrid || inSidebar || !isInteractiveOutsideGrid)) {
+      event.preventDefault();
+      navigate(arrows[event.key]);
+      return;
+    }
+
+    // Never intercept Enter/Space on toolbar, inspector, splitter, or footer controls!
+    if ((event.key === "Enter" || event.key === " ") && !isInteractiveOutsideGrid) {
+      if (inGrid) {
+        event.preventDefault();
+        const game = state.visible[state.gridIndex] || null;
+        if (game) launch(game);
+        return;
+      }
+      if (inSidebar && activeEl?.dataset?.filter) {
+        event.preventDefault();
+        setFilter(activeEl.dataset.filter);
+        state.zone = "grid";
+        layoutFocus(true);
+        return;
+      }
+    }
+
     switch (event.key) {
-      case "Enter": case " ": event.preventDefault(); activate(); break;
-      case "Tab": event.preventDefault(); toggleZone(); break;
-      case "i": case "I": case "ContextMenu": event.preventDefault(); if (state.zone === "grid") openDetail(); break;
+      case "F6": event.preventDefault(); toggleZone(); break;
+      case "?": event.preventDefault(); openDialog("shortcuts"); break;
+      case "i": case "I": case "ContextMenu": event.preventDefault(); if (focusedGame()) openDetail(); break;
       case "]": event.preventDefault(); toggleInspector(); break;
       case "g": case "G": event.preventDefault(); setLayout(state.layout === "grid" ? "list" : "grid"); break;
       case "r": case "R": event.preventDefault(); refreshStores(); break;
-      case "n": case "N": event.preventDefault(); if (state.zone === "grid" && !isStore(focusedGame())) openDialog("network"); break;
-      case "f": case "F": event.preventDefault(); if (state.zone === "grid") toggleFavorite(focusedGame()); break;
+      case "n": case "N": event.preventDefault(); if (focusedGame() && !isStore(focusedGame())) openDialog("network"); break;
+      case "f": case "F": event.preventDefault(); if (focusedGame()) toggleFavorite(focusedGame()); break;
+      case "h": case "H": event.preventDefault(); if (focusedGame() && isStore(focusedGame())) toggleHidden(focusedGame()); break;
       case "s": case "S": event.preventDefault(); cycleSort(); break;
-      case "F2": event.preventDefault(); if (state.zone === "grid") openDialog("rename"); break;
-      case "Delete": event.preventDefault(); if (state.zone === "grid") openDialog("remove"); break;
+      case "F2": event.preventDefault(); if (focusedGame()) openDialog("rename"); break;
+      case "Delete": event.preventDefault(); if (focusedGame()) openDialog("remove"); break;
       case "/": event.preventDefault(); focusSearch(); break;
       case "m": case "M": event.preventDefault(); sound.toggle(); toast(`Sounds ${sound.enabled ? "on" : "off"}.`); break;
-      case "Escape": case "Backspace": event.preventDefault(); back(); break;
+      case "Escape": event.preventDefault(); back(); break;
     }
   });
 
   function focusSearch() {
-    state.zone = "sidebar";
-    state.sideIndex = 0;
-    layoutFocus(false);
     el.search.focus();
     el.search.select();
   }
@@ -1220,7 +1439,6 @@
   function pollPad(now) {
     const pad = Array.from(navigator.getGamepads?.() || []).find(Boolean) || null;
     const actions = readPad(pad, now);
-    if (actions.length && (!state.booted || document.body.classList.contains("assembling"))) { skipBoot(); requestAnimationFrame(pollPad); return; }
     if (actions.length && !state.running && document.hasFocus()) {
       sound.unlock();
       for (const action of actions) { document.body.dataset.input = "pad"; handleAction(action); }
@@ -1248,7 +1466,7 @@
     else if (action === "a") activate();
     else if (action === "x") toggleZone();
     else if (action === "y") cycleSort();
-    else if (action === "menu") { if (state.zone === "grid") openDetail(); }
+    else if (action === "menu") { if (focusedGame()) openDetail(); }
     else if (action === "b") back();
   }
 
@@ -1262,19 +1480,25 @@
         state.problems = Array.isArray(message.problems) ? message.problems : [];
         $("synthetic").hidden = message.synthetic !== true;
         state.running = message.running || null;
-        pauseScene(Boolean(state.running));
+        sound.hold(Boolean(state.running));
         state.loaded = true;
-        render({ focus: !state.dialog && state.booted && !state.detailId && document.activeElement !== el.search });
-        if (state.detailId) cradle(gameById(state.detailId));
+        render({ focus: !state.dialog && !state.detailId && document.activeElement !== el.search });
+        if (state.detailId) {
+          const card = document.querySelector(".cradle-card");
+          const current = gameById(state.detailId);
+          if (card && current) card.replaceChildren(coverNode(current, 352, 472));
+        }
         if (state.pendingFocus) {
           const index = state.visible.findIndex((game) => game.id === state.pendingFocus);
           state.pendingFocus = null;
           if (index >= 0) { state.zone = "grid"; state.gridIndex = index; layoutFocus(true); }
         }
         if (state.dialog === "stores") renderStoreSettings();
-        drawFrame();
         break;
       }
+      case "drag_hover":
+        if ($("drop-overlay")) $("drop-overlay").hidden = !message.active;
+        break;
       case "stores_refreshed":
         if (state.refreshRequested) toast(`Store libraries refreshed: ${plural(message.installed, "installed game", "installed games")} found.`);
         state.refreshRequested = false;
@@ -1312,13 +1536,13 @@
       case "player_started":
         state.launching = false;
         state.running = message.id;
-        pauseScene(true);
+        sound.hold(true);
         toast(message.network ? "Game opened with network access." : "Game opened offline in its own window.");
         render();
         break;
       case "player_exited":
         if (state.running === message.id) state.running = null;
-        pauseScene(Boolean(state.running));
+        sound.hold(Boolean(state.running));
         state.launching = false;
         toast(message.message, !message.ok);
         render({ focus: !state.dialog && !state.detailId });
@@ -1335,55 +1559,24 @@
     }
   }
 
-  // Used only by the launcher's explicit --capture-view option to stage a screenshot. Captures
-  // start from the default look and never change saved preferences.
+  // Used only by the launcher's explicit --capture-view option to stage a screenshot.
   function capture(view) {
     state.capturing = true;
     sound.stop();
     applyStyle(core.styleFor(null), false);
-    const bootSecond = view === "boot" ? 3.5 : /^boot-\d+(\.\d+)?$/.test(view) ? Number(view.slice(5)) : null;
-    if (bootSecond !== null) {
-      document.body.classList.remove("reduce-motion");
-      clearTimeout(bootTimer);
-      clearTimeout(assembleTimer);
-      sound.stopBoot();
-      if (!window.WebGL2RenderingContext || ["static", "none"].includes(document.body.dataset.scene)) {
-        delete document.body.dataset.boot;
-        el.boot.style.setProperty("--seek", "2.9s");
-        el.boot.classList.remove("done");
-        el.boot.classList.add("frozen");
-        setView("boot", true);
-        return;
-      }
-      state.bootCapture = bootSecond;
-      document.body.dataset.boot = "cinema";
-      document.body.classList.add("boot-frozen");
-      document.documentElement.style.setProperty("--seek", `${bootSecond}s`);
-      document.documentElement.style.setProperty("--aseek", `${Math.max(0, bootSecond - CINEMA.assemble / 1000)}s`);
-      signalScene({ action: "freeze", t: bootSecond });
-      const hold = () => {
-        void document.body.offsetWidth;
-        for (const animation of document.getAnimations?.() || []) {
-          if (!animation.animationName?.startsWith("gs-")) continue;
-          animation.pause();
-          animation.currentTime = 0;
-        }
-      };
-      hold();
-      for (const delay of [0, 40, 120]) setTimeout(hold, delay);
-      if (bootSecond >= CINEMA.assemble / 1000) {
-        state.booted = false;
-        finishBoot({ assemble: true });
-        if (bootSecond >= CINEMA.end / 1000) endAssembly();
-      } else {
-        el.boot.classList.remove("done");
-        setView("boot", true);
-      }
+    applyTheme(view === "light" ? "light" : "dark", false);
+    document.body.classList.add("reduce-motion");
+    const isBoot = view === "boot" || /^boot-\d+(\.\d+)?$/.test(view);
+    if (isBoot) {
+      el.boot.hidden = false;
+      setView("boot");
       return;
     }
-    skipBoot();
-    document.body.classList.add("reduce-motion");
-    document.body.dataset.input = view === "focus" ? "keyboard" : "pad";
+    el.boot.hidden = true;
+    setView("library");
+    document.body.dataset.input = view === "controller" ? "pad" : "keyboard";
+    if (view === "list") setLayout("list", false);
+    else setLayout("grid", false);
     state.filter = view === "favorites" ? "favorites" : view === "stores" ? "store:steam" : "all";
     if (view === "filters") {
       const source = core.buildFilters(state.games).find((filter) => filter.key.startsWith("source:"));
@@ -1407,45 +1600,31 @@
     }
     layoutFocus(false);
     el.grid.children[state.gridIndex]?.scrollIntoView({ block: "nearest", inline: "nearest" });
-    paintCovers();
+    paintCovers(true);
     if (view === "detail" || view === "saves" || view === "launch" || view === "moving" || view === "store-detail") openDetail();
     if (view === "add-menu") openDialog("add");
     if (view === "store-settings") openDialog("stores");
+    if (view === "shortcuts") openDialog("shortcuts");
     if (view === "saves") showSaves(true);
     if (view === "launch") openDialog("network");
     if (view === "settings") openDialog("settings");
     if (view === "about") openDialog("about");
-    if (view === "moving") {
-      document.body.classList.add("mid-move");
-      scenePending.freeze = { from: "library", to: "detail", progress: 0.5 };
-      window.dispatchEvent(new CustomEvent("gamestrike:freeze", { detail: scenePending.freeze }));
-      return;
-    }
-    window.dispatchEvent(new CustomEvent("gamestrike:view", { detail: { view: state.saves ? "saves" : document.body.dataset.view, instant: true } }));
-    drawFrame();
   }
 
-  // Used only by --capture-view: true once a staged view has drawn.
   let readySince = 0;
   function ready() {
     if (!state.capturing) return true;
     if (!drawn()) { readySince = 0; return false; }
     if (!readySince) readySince = performance.now();
-    return performance.now() - readySince >= 200;
+    return performance.now() - readySince >= 120;
   }
   function drawn() {
     if (document.fonts && document.fonts.status !== "loaded") return false;
-    if (!document.body.dataset.scene) return false;
     if (document.body.dataset.view !== "boot") {
       const stage = getComputedStyle(el.frame.parentElement);
       if (Number(stage.opacity) < 0.99 || stage.visibility === "hidden" || stage.display === "none") return false;
     }
-    if (state.bootCapture !== undefined && document.body.dataset.scene === "webgl") {
-      if (document.body.dataset.bootFrame !== String(state.bootCapture)) return false;
-      if (state.bootCapture >= 3 && state.bootCapture < 5 && document.body.dataset.bootLogo !== "ready") return false;
-    }
-    if (state.detailId && document.body.dataset.scene === "webgl" && (!document.body.dataset.cradle || document.body.dataset.cradle === "loading")) return false;
-    if (state.booted && !el.grid.hidden) {
+    if (!el.grid.hidden && document.body.dataset.view !== "boot") {
       const tiles = [...el.grid.children].slice(0, state.metrics.columns * 4);
       for (const node of tiles) {
         const art = node.querySelector(".tile-art")?.firstChild;
@@ -1456,12 +1635,18 @@
   }
 
   window.GameStrike = Object.freeze({ receive, capture, ready });
-  window.addEventListener("resize", () => { applyMetrics(); requestAnimationFrame(() => { for (const art of el.grid.querySelectorAll(".tile-art")) art.replaceChildren(); paintCovers(); }); });
+  window.addEventListener("resize", applyMetrics);
   if (window.ResizeObserver) new ResizeObserver(fitFilters).observe(el.filters);
-  document.fonts?.ready?.then(() => { window.GameStrikeCovers?.clearCache(); for (const art of el.grid.querySelectorAll(".tile-art")) art.replaceChildren(); paintCovers(); drawFrame(); });
+  document.fonts?.ready?.then(() => {
+    window.GameStrikeCovers?.clearCache();
+    for (const art of el.grid.querySelectorAll(".tile-art")) {
+      if (art.firstChild?.tagName === "CANVAS") art.replaceChildren();
+    }
+    paintCovers();
+  });
+  applyTheme(state.themePref, false);
   setLayout(state.layout, false);
   applyMetrics();
-  startBoot();
   requestAnimationFrame(pollPad);
   send({ type: "ready" });
 })();

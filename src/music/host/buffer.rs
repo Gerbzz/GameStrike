@@ -86,7 +86,13 @@ impl Consumer {
         let start = self.0.read.load(Ordering::Relaxed);
         let written = self.0.written.load(Ordering::Acquire);
         let count = (written - start).min((interleaved.len() / 2) as u64) as usize;
-        for (offset, target) in interleaved.chunks_exact_mut(2).take(count).enumerate() {
+        for (offset, target) in interleaved
+            .as_chunks_mut::<2>()
+            .0
+            .iter_mut()
+            .take(count)
+            .enumerate()
+        {
             let index = ((start + offset as u64) % self.0.frames.len() as u64) as usize;
             target[0] = f32::from_bits(self.0.frames[index][0].load(Ordering::Relaxed));
             target[1] = f32::from_bits(self.0.frames[index][1].load(Ordering::Relaxed));

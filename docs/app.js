@@ -62,16 +62,16 @@ window.STRIKE_SITE_DATA = {
         "Source": "src/launcher.rs + ui/",
         "Runtime": "WebView2 / WebKitGTK / WKWebView",
         "IPC": "21 typed JSON commands (<= 1 KiB)",
-        "Theme": "PWDS Dark-Studio + 3D dome"
+        "Theme": "PWDS Dark-Studio & Light-Studio"
       },
       "features": [
         {
           "title": "Resizable 3-pane studio layout",
-          "text": "Switch between 3:4 poster Grid and compact 56 px List views with a live right inspector and Ctrl+F search."
+          "text": "Switch between 3:4 poster Grid and compact 56 px List views with a live right inspector, slide-over narrow drawer, drag-and-drop import, and Ctrl+F search."
         },
         {
-          "title": "Graceful WebGL fallback",
-          "text": "If WebGL 2 is unavailable or context is lost, the dome paints cleanly as a still image with full functionality."
+          "title": "Instant-boot zero-WebGL architecture",
+          "text": "Starts directly into your game collection with self-hosted typography, full keyboard Tab navigation, and zero background 3D overhead."
         }
       ]
     },
@@ -114,12 +114,12 @@ window.STRIKE_SITE_DATA = {
       "meta": "Native Rust Engineering Slice · eframe / egui-wgpu",
       "summary": "Optional Rust-rendered desktop shell using egui-wgpu 0.36.2 and custom WGSL shaders with worker-backed catalog services.",
       "headline": "Native Rust rendering path on hosted DX12/wgpu.",
-      "about": "Compiled behind the independent native-ui / native-music-host features without pulling in Wry, gamestrike-desktop renders the PWDS collection directly with custom WGSL backdrop/tube passes and deterministic framebuffer capture contracts. Native Music playback and audio device integrations remain in progress.",
+      "about": "Compiled behind the independent native-ui / native-music-host features without pulling in Wry, gamestrike-desktop renders the unified PWDS Dark-Studio collection directly with wgpu/WGSL and attaches local Windows CPAL + Symphonia WAV/MP3/FLAC Music playback.",
       "specs": {
         "Source": "src/bin/desktop.rs + src/native_ui/",
         "Renderer": "eframe + egui-wgpu 0.36.2",
         "Shaders": "src/native_ui/pwds.wgsl",
-        "Status": "Engineering slice (in progress)"
+        "Routes": "Games & Local Music"
       },
       "features": [
         {

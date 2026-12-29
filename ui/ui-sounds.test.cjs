@@ -28,7 +28,8 @@ function fixture({ state = "running", preference = {}, suppressed = false } = {}
 
 test("startup, passive events, and untrusted input never open an audio context", () => {
   const f = fixture();
-  f.sound.bootSounds(0); f.sound.stopBoot();
+  assert.equal(typeof f.sound.bootSounds, "undefined");
+  assert.equal(typeof f.sound.stopBoot, "undefined");
   assert.equal(f.sound.play("move"), false);
   f.input(false); assert.equal(f.sound.play("error"), false);
   assert.equal(f.listeners.has("pointerenter"), false);

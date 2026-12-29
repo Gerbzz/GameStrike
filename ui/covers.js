@@ -1,15 +1,15 @@
 // Generated box art for games without a cover image: a small illustrated scene picked from the
 // title (a harbour for "Pixel Harbor", a forge for "Ember Forge"), a palette that suits it, and the
 // full title set as a cover logo. Everything is drawn here on a canvas from core.coverArt's rules;
-// no third-party art is used, and the detail view says the cover was drawn from the title.
+// no third-party art is used.
 (function (root) {
   "use strict";
   const core = root.GameStrikeCore;
   const TITLE_FONTS = {
-    block: (px) => `700 ${px}px "GS Sans", sans-serif`,
-    wide: (px) => `400 ${px * 0.78}px "GS Square", sans-serif`,
-    slant: (px) => `700 ${px}px "GS Sans", sans-serif`,
-    stencil: (px) => `400 ${px * 0.8}px "GS Mono", monospace`,
+    block: (px) => `700 ${px}px "Archivo", "IBM Plex Sans", sans-serif`,
+    wide: (px) => `600 ${px * 0.84}px "Archivo", "IBM Plex Sans", sans-serif`,
+    slant: (px) => `700 ${px}px "IBM Plex Sans", sans-serif`,
+    stencil: (px) => `500 ${px * 0.82}px "JetBrains Mono", monospace`,
   };
 
   function mix(a, b, t) {
@@ -20,7 +20,6 @@
     return `rgb(${c(16)} ${c(8)} ${c(0)})`;
   }
 
-  // A ridge line across the width: smooth random hills.
   function ridge(rand, w, base, amp, bumps) {
     const points = [];
     const phases = Array.from({ length: 3 }, () => rand() * Math.PI * 2);
@@ -44,7 +43,7 @@
   function glowDisc(g, x, y, r, color, glow = 2.6) {
     const halo = g.createRadialGradient(x, y, r * 0.2, x, y, r * glow);
     halo.addColorStop(0, color);
-    halo.addColorStop(0.35, color.replace(")", " / 35%)").replace("rgb(", "rgb("));
+    halo.addColorStop(0.35, color.replace(")", " / 35%)"));
     halo.addColorStop(1, "rgb(0 0 0 / 0%)");
     g.fillStyle = halo;
     g.beginPath();
@@ -111,7 +110,6 @@
       g.fillStyle = hexRgb(p.sky[0]);
       for (let i = 0; i < 6; i += 1) g.fillRect(0, sy - w * 0.02 - i * w * 0.045, w, w * 0.006 + i * 0.002 * w);
       g.restore();
-      // A skyline, then a perspective grid floor.
       for (let x = 0; x < w;) {
         const bw = w * (0.05 + rand() * 0.08); const bh = h * (0.04 + rand() * 0.14);
         g.fillStyle = hexRgb(p.near); g.fillRect(x, sy - bh, bw, bh);
@@ -135,7 +133,6 @@
           g.beginPath(); g.moveTo(x, base - th); g.lineTo(x + tw / 2, base); g.lineTo(x - tw / 2, base); g.closePath(); g.fill();
         }
         g.fillRect(0, base - 1, w, h - base + 1);
-        // Mist between layers.
         const mist = g.createLinearGradient(0, base - h * 0.1, 0, base);
         mist.addColorStop(0, "rgb(255 255 255 / 0%)"); mist.addColorStop(1, hexRgb(p.light).replace(")", " / 10%)"));
         g.fillStyle = mist; g.fillRect(0, base - h * 0.1, w, h * 0.1);
@@ -168,13 +165,6 @@
     },
     emblem(g, w, h, p, rand) {
       const cx = w / 2; const cy = h * 0.52;
-      g.save(); g.translate(cx, cy);
-      for (let i = 0; i < 24; i += 1) {
-        g.rotate((Math.PI * 2) / 24);
-        g.fillStyle = i % 2 ? hexRgb(p.far).replace(")", " / 45%)") : "rgb(0 0 0 / 0%)";
-        g.beginPath(); g.moveTo(0, 0); g.lineTo(w * 0.09, -h); g.lineTo(-w * 0.09, -h); g.closePath(); g.fill();
-      }
-      g.restore();
       const r = w * 0.28; const sides = 5 + Math.floor(rand() * 3);
       const metal = g.createLinearGradient(cx - r, cy - r, cx + r, cy + r);
       metal.addColorStop(0, "#ffffff"); metal.addColorStop(0.3, hexRgb(p.light)); metal.addColorStop(0.55, hexRgb(p.far)); metal.addColorStop(1, hexRgb(p.near));
@@ -238,7 +228,6 @@
       g.fillStyle = hexRgb(p.near); g.fillRect(0, sea, w, h - sea);
       g.strokeStyle = hexRgb(p.light).replace(")", " / 35%)"); g.lineWidth = Math.max(1, w / 240);
       for (let i = 0; i < 14; i += 1) { const y = sea + (h - sea) * (i / 14); g.beginPath(); g.moveTo(rand() * w * 0.5, y); g.lineTo(w * 0.5 + rand() * w * 0.5, y); g.stroke(); }
-      // A lighthouse with its beam.
       const lx = w * 0.78;
       g.globalCompositeOperation = "lighter";
       const beam = g.createLinearGradient(lx, sea - h * 0.3, 0, sea - h * 0.38);
@@ -248,7 +237,6 @@
       g.fillStyle = mix(p.near, "#000000", 0.2);
       g.beginPath(); g.moveTo(lx - w * 0.05, sea); g.lineTo(lx - w * 0.03, sea - h * 0.28); g.lineTo(lx + w * 0.03, sea - h * 0.28); g.lineTo(lx + w * 0.05, sea); g.closePath(); g.fill();
       glowDisc(g, lx, sea - h * 0.3, w * 0.025, hexRgb(p.light), 3);
-      // A small sailboat.
       const bx = w * (0.2 + rand() * 0.3);
       g.fillStyle = hexRgb(p.near);
       g.beginPath(); g.moveTo(bx - w * 0.08, sea + h * 0.04); g.lineTo(bx + w * 0.08, sea + h * 0.04); g.lineTo(bx + w * 0.06, sea + h * 0.07); g.lineTo(bx - w * 0.06, sea + h * 0.07); g.closePath(); g.fill();
@@ -272,7 +260,6 @@
       g.fillStyle = fire; g.fillRect(0, 0, w, h);
       for (let i = 0; i < 60; i += 1) glowDisc(g, rand() * w, h * (0.2 + rand() * 0.7), w * (0.003 + rand() * 0.006), "rgb(255 190 90)", 3);
       g.globalCompositeOperation = "source-over";
-      // An anvil silhouette on a rocky floor.
       fillRidge(g, ridge(rand, w, h * 0.86, h * 0.04, 6), w, h, hexRgb(p.near));
       const ax = w / 2; const ay = h * 0.8;
       g.fillStyle = hexRgb(p.near);
@@ -293,67 +280,49 @@
     return lines;
   }
 
-  // The cover logo: the full title, big, with a dark edge, a light fill, and a glow.
+  // Crisp cover typography without redundant source micro-kickers (footer displays source cleanly).
   function drawTitle(g, w, h, art) {
     const p = art.palette;
     const text = art.title.toLocaleUpperCase();
-    let px = w * 0.2 * art.titleScale;
+    let px = w * 0.175 * art.titleScale;
     let lines;
     for (let tries = 0; tries < 8; tries += 1) {
       g.font = TITLE_FONTS[art.titleStyle](px);
-      lines = wrapTitle(g, text, w * 0.86);
+      lines = wrapTitle(g, text, w * 0.84);
       const widest = Math.max(...lines.map((line) => g.measureText(line).width));
-      if (lines.length <= 3 && widest <= w * 0.9) break;
+      if (lines.length <= 3 && widest <= w * 0.88) break;
       px *= 0.86;
     }
     if (lines.length > 4) lines = [...lines.slice(0, 3), `${lines[3]}…`];
-    const lineHeight = px * (art.titleStyle === "wide" ? 0.82 : 0.95);
+    const lineHeight = px * (art.titleStyle === "wide" ? 0.94 : 1.02);
     const block = lineHeight * lines.length;
-    const top = art.titleAt === "top" ? h * 0.07 : h * 0.93 - block - h * 0.04;
+    const top = art.titleAt === "top" ? h * 0.09 : h * 0.91 - block;
     g.save();
     g.textAlign = "center";
     g.textBaseline = "top";
-    if (art.titleStyle === "slant") { g.translate(w / 2, top + block / 2); g.transform(1, 0, -0.18, 1, 0, 0); g.translate(-w / 2, -(top + block / 2)); }
+    if (art.titleStyle === "slant") { g.translate(w / 2, top + block / 2); g.transform(1, 0, -0.14, 1, 0, 0); g.translate(-w / 2, -(top + block / 2)); }
     lines.forEach((line, index) => {
       const y = top + index * lineHeight;
       const fill = g.createLinearGradient(0, y, 0, y + px);
       fill.addColorStop(0, "#ffffff");
-      fill.addColorStop(0.5, hexRgb(p.ink));
+      fill.addColorStop(0.65, hexRgb(p.ink));
       fill.addColorStop(1, hexRgb(p.light));
-      g.lineJoin = "miter";
-      g.lineWidth = Math.max(2, px * 0.16);
+      g.lineJoin = "round";
+      g.lineWidth = Math.max(2, px * 0.15);
       g.strokeStyle = hexRgb(p.edge);
-      g.shadowColor = "rgb(0 0 0 / 70%)";
-      g.shadowBlur = px * 0.3;
-      g.shadowOffsetY = px * 0.06;
+      g.shadowColor = "rgb(0 0 0 / 68%)";
+      g.shadowBlur = px * 0.24;
+      g.shadowOffsetY = px * 0.08;
       g.strokeText(line, w / 2, y);
-      g.shadowColor = hexRgb(p.light).replace(")", " / 60%)");
-      g.shadowBlur = px * 0.35;
+      g.shadowColor = "transparent";
+      g.shadowBlur = 0;
       g.shadowOffsetY = 0;
       g.fillStyle = fill;
       g.fillText(line, w / 2, y);
     });
     g.restore();
-    // A small kicker (the source or how it was imported) on a rule, opposite the title.
-    if (art.kicker) {
-      g.save();
-      g.font = `600 ${Math.max(8, w * 0.055)}px "GS Sans", sans-serif`;
-      g.textAlign = "center";
-      g.textBaseline = "middle";
-      const ky = art.titleAt === "top" ? h * 0.93 : h * 0.07;
-      const label = art.kicker.toLocaleUpperCase().split("").join(String.fromCharCode(8202));
-      const kw = g.measureText(label).width + w * 0.1;
-      g.fillStyle = "rgb(0 0 0 / 55%)";
-      g.fillRect(w / 2 - kw / 2, ky - w * 0.045, kw, w * 0.09);
-      g.fillStyle = hexRgb(p.light);
-      g.fillRect(w / 2 - kw / 2, ky - w * 0.045, kw, Math.max(1, w * 0.006));
-      g.fillStyle = hexRgb(p.ink);
-      g.fillText(label, w / 2, ky);
-      g.restore();
-    }
   }
 
-  // Paints a cover onto `canvas` at its current pixel size.
   function paint(canvas, game, kicker) {
     const g = canvas.getContext("2d");
     if (!g || !core) return;
@@ -371,27 +340,24 @@
     g.fillRect(0, 0, w, h);
     try { (SCENES[art.scene] || SCENES.peaks)(g, w, h, p, rand); } catch (_) { /* a scene never blocks the cover */ }
     g.restore();
-    // Darken behind the title so it always reads.
     const shade = g.createLinearGradient(0, art.titleAt === "top" ? 0 : h, 0, art.titleAt === "top" ? h * 0.45 : h * 0.55);
-    shade.addColorStop(0, "rgb(0 0 0 / 55%)");
+    shade.addColorStop(0, "rgb(0 0 0 / 52%)");
     shade.addColorStop(1, "rgb(0 0 0 / 0%)");
     g.fillStyle = shade;
     g.fillRect(0, 0, w, h);
     drawTitle(g, w, h, art);
-    // Vignette and a fine grain, like printed box art.
     const vignette = g.createRadialGradient(w / 2, h * 0.45, w * 0.3, w / 2, h * 0.5, h * 0.75);
     vignette.addColorStop(0, "rgb(0 0 0 / 0%)");
-    vignette.addColorStop(1, "rgb(0 0 0 / 45%)");
+    vignette.addColorStop(1, "rgb(0 0 0 / 42%)");
     g.fillStyle = vignette;
     g.fillRect(0, 0, w, h);
   }
 
   const cache = new Map();
-  // A canvas with the game's cover at (width x height) device pixels. Cached per size.
   function canvasFor(game, kicker, width, height) {
     const w = Math.max(40, Math.round(width));
     const h = Math.max(54, Math.round(height));
-    const key = `${game.id}|${game.title}|${kicker}|${w}x${h}`;
+    const key = `${game.id}|${game.title}|${w}x${h}`;
     let source = cache.get(key);
     if (!source) {
       source = document.createElement("canvas");

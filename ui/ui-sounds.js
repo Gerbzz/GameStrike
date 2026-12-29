@@ -21,8 +21,6 @@
     return typeof value === "number" && Number.isFinite(value) ? Math.min(1, Math.max(0, value)) : fallback;
   }
 
-  // A fixed-pitch rounded pulse, with a small second harmonic for definition.
-  // The analytic envelope starts/ends at zero and never exceeds the cue's peak.
   function renderCue(kind, sampleRate = 48000) {
     const cue = CUES[canonicalCue(kind)];
     if (!cue) return null;
@@ -64,7 +62,6 @@
       }
       voices.clear();
     }
-    // Unlocking records actual input; it never creates or starts an audio device.
     function unlock() { if (!disposed) unlocked = true; }
     const input = (event) => { if (event.isTrusted) unlock(); };
     const visibility = () => { if (document.hidden) stop(); };
@@ -110,7 +107,6 @@
           master.connect(context.destination);
         }
         if (context.state === "running") return emit(kind, now());
-        // Keep only the current input while the device resumes; never queue repeats.
         if (context.state !== "suspended" || pending) return false;
         pending = true;
         const requestedAt = now(), version = epoch;
@@ -118,13 +114,11 @@
           if (epoch === version && now() - requestedAt <= 120) emit(kind, now());
         }).catch(() => {}).finally(() => { pending = false; });
         return true;
-      } catch (_) { pending = false; return false; /* cues never interrupt interaction */ }
+      } catch (_) { pending = false; return false; }
     }
 
     return {
       play, unlock, stop,
-      // Startup stays silent. These retain the launcher's skip/startup call contract.
-      bootSounds() {}, stopBoot() {},
       get enabled() { return enabled; },
       get volume() { return volume; },
       toggle() {

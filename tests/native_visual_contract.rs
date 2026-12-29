@@ -296,7 +296,7 @@ fn collection_regions_fit_viewports_and_do_not_overlap_navigation() {
             }
             assert!(g.sidebar.contains_rect(g.context));
             assert!(g.context.is_positive());
-            assert!(g.navigation[3].bottom() < g.context.top());
+            assert!(g.navigation[1].bottom() < g.context.top());
             assert!(g.context.bottom() < g.sidebar.bottom());
             assert_eq!(g.navigation_at(g.library.center()), None);
             assert!(g.columns >= 1 && g.columns <= 12);

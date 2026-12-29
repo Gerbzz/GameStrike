@@ -84,6 +84,10 @@ mod launcher_app {
         AutoCoversReady,
         /// A rescan of the store libraries finished, with the number of installed store games.
         StoresRefreshed(std::result::Result<usize, String>),
+        /// Native drag-and-drop hover state over the launcher window.
+        DragHover(bool),
+        /// Files dropped onto the launcher window for local import or custom program registration.
+        DroppedFiles(Vec<PathBuf>),
         PlayerExited {
             id: Uuid,
             network: bool,
@@ -104,6 +108,8 @@ mod launcher_app {
     /// Every view uses the current PWDS Collection on index.html.
     const CAPTURE_VIEWS: &[&str] = &[
         "library",
+        "list",
+        "light",
         "focus",
         "controller",
         "filters",
@@ -114,6 +120,7 @@ mod launcher_app {
         "saves",
         "moving",
         "settings",
+        "shortcuts",
         "launch",
         "about",
         "boot",
@@ -127,12 +134,11 @@ mod launcher_app {
         "store-settings",
     ];
 
-    /// Asks the page whether a staged capture view has finished drawing (fonts, covers, and the 3D
-    /// scene). A page without a `ready` check, such as classic.html, is always ready.
+    /// Asks the page whether a staged capture view has finished drawing (fonts and covers).
     const CAPTURE_READY: &str = "(function () { try { var g = window.GameStrike; return !!g && (typeof g.ready !== 'function' || g.ready() === true); } catch (e) { return false; } })()";
 
-    /// Records which renderer drew the backdrop: WebGL and its quality, the static fallback, or none.
-    const CAPTURE_RENDERER: &str = "[document.body.dataset.scene, document.body.dataset.quality, document.body.dataset.sceneReason, document.body.dataset.cradle && 'cradle: ' + document.body.dataset.cradle].filter(Boolean).join(' ') || 'not started'";
+    /// Records the active launcher renderer mode (2D studio layout, zero WebGL2).
+    const CAPTURE_RENDERER: &str = "document.body.dataset.scene || 'studio-2d'";
 
     /// How many times a capture asks the page whether it is ready (250 ms apart) before failing.
     const CAPTURE_CHECKS: u32 = 40;
@@ -191,7 +197,9 @@ mod launcher_app {
             .with_focused(capture_path.is_none())
             .build(&event_loop)?;
         let proxy = event_loop.create_proxy();
+        let drag_proxy = event_loop.create_proxy();
         let background_proxy = event_loop.create_proxy();
+        let allow_drops = capture_path.is_none();
         let ui_library = Arc::clone(&library);
         // Games added before covers existed get one look for artwork in their own files.
         {
@@ -216,7 +224,27 @@ mod launcher_app {
             .with_navigation_handler(|url| url == "about:blank" || is_ui_origin(&url))
             .with_new_window_req_handler(|_, _| wry::NewWindowResponse::Deny)
             .with_download_started_handler(|_, _| false)
-            .with_drag_drop_handler(|_| true)
+            .with_drag_drop_handler(move |event| {
+                if !allow_drops {
+                    return true;
+                }
+                match event {
+                    wry::DragDropEvent::Enter { .. } => {
+                        let _ = drag_proxy.send_event(UiEvent::DragHover(true));
+                    }
+                    wry::DragDropEvent::Leave => {
+                        let _ = drag_proxy.send_event(UiEvent::DragHover(false));
+                    }
+                    wry::DragDropEvent::Drop { paths, .. } => {
+                        let _ = drag_proxy.send_event(UiEvent::DragHover(false));
+                        if !paths.is_empty() {
+                            let _ = drag_proxy.send_event(UiEvent::DroppedFiles(paths));
+                        }
+                    }
+                    _ => {}
+                }
+                true
+            })
             .with_devtools(false)
             // The launcher's own synthesized startup and interface sounds may start before the
             // first click. This webview only shows bundled pages; game players are separate.
@@ -247,17 +275,78 @@ mod launcher_app {
                     if capture_path.is_some() {
                         let proxy = background_proxy.clone();
                         thread::spawn(move || {
-                            // Leaves time for the 3D scene to compile its shaders, even on software GL.
-                            thread::sleep(Duration::from_millis(2600));
+                            thread::sleep(Duration::from_millis(350));
                             let _ = proxy.send_event(UiEvent::CapturePreview);
                         });
+                    }
+                }
+                Event::UserEvent(UiEvent::DragHover(active)) => {
+                    send(&webview, json!({"type": "drag_hover", "active": active}));
+                }
+                Event::UserEvent(UiEvent::DroppedFiles(paths)) => {
+                    let mut programs_changed = false;
+                    for path in paths.into_iter().take(16) {
+                        match classify_dropped_path(&path) {
+                            DroppedKind::HtmlGame => {
+                                let name = path
+                                    .file_name()
+                                    .map(|name| name.to_string_lossy().into_owned())
+                                    .unwrap_or_else(|| "game".to_owned());
+                                send(&webview, json!({"type": "importing", "name": name}));
+                                let library = Arc::clone(&library);
+                                let proxy = background_proxy.clone();
+                                thread::spawn(move || {
+                                    let result = library
+                                        .import_with_result(path)
+                                        .map_err(|error| error.to_string());
+                                    let _ = proxy.send_event(UiEvent::ImportResult(result));
+                                });
+                            }
+                            DroppedKind::Program => {
+                                programs_changed = true;
+                                match stores.add_program(&path, None) {
+                                    Ok(new_id) => send(
+                                        &webview,
+                                        json!({
+                                            "type": "program_added",
+                                            "id": new_id,
+                                            "message": "Program added. Adjust its arguments or working folder in the inspector."
+                                        }),
+                                    ),
+                                    Err(error) => send(
+                                        &webview,
+                                        json!({
+                                            "type": "error",
+                                            "operation": "manage",
+                                            "message": format!("Could not add that program: {error}")
+                                        }),
+                                    ),
+                                }
+                            }
+                            DroppedKind::Unsupported => {
+                                let name = path
+                                    .file_name()
+                                    .map(|name| name.to_string_lossy().into_owned())
+                                    .unwrap_or_else(|| "file".to_owned());
+                                send(
+                                    &webview,
+                                    json!({
+                                        "type": "error",
+                                        "operation": "import",
+                                        "message": format!("Could not import {name}. Drop .html, .zip, or executable/shortcut files.")
+                                    }),
+                                );
+                            }
+                        }
+                    }
+                    if programs_changed {
+                        send_library(&webview, &library, &stores, &refreshing, running);
                     }
                 }
                 Event::UserEvent(UiEvent::CapturePreview) => {
                     let prepare = if view_prepared {
                         None
                     } else {
-                        // Every view, including the plain library, skips or freezes the boot animation.
                         Some(format!("window.GameStrike.capture('{}')", capture_view.0))
                     };
                     if let Some(script) = prepare {
@@ -268,7 +357,7 @@ mod launcher_app {
                         }
                         let proxy = background_proxy.clone();
                         thread::spawn(move || {
-                            thread::sleep(Duration::from_millis(900));
+                            thread::sleep(Duration::from_millis(250));
                             let _ = proxy.send_event(UiEvent::CaptureCheck(0));
                         });
                     } else if let Some(path) = capture_path.take()
@@ -774,55 +863,102 @@ mod launcher_app {
         }
     }
 
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    enum DroppedKind {
+        HtmlGame,
+        Program,
+        Unsupported,
+    }
+
+    fn classify_dropped_path(path: &Path) -> DroppedKind {
+        let ext = path
+            .extension()
+            .and_then(|ext| ext.to_str())
+            .map(|ext| ext.to_ascii_lowercase());
+        match ext.as_deref() {
+            Some("html" | "htm" | "zip") => DroppedKind::HtmlGame,
+            Some("exe" | "lnk" | "url") if cfg!(windows) => DroppedKind::Program,
+            Some("app") if cfg!(target_os = "macos") => DroppedKind::Program,
+            Some("desktop") if cfg!(target_os = "linux") => DroppedKind::Program,
+            _ => DroppedKind::Unsupported,
+        }
+    }
+
     /// Library root, optional capture PNG, window size, and capture view.
     type LaunchOptions = (PathBuf, Option<PathBuf>, LogicalSize<f64>, CaptureView);
 
     fn launch_options() -> Result<LaunchOptions, Box<dyn Error>> {
         let args: Vec<_> = env::args_os().collect();
-        let default_size = LogicalSize::new(1250.0, 800.0);
-        match args.as_slice() {
-            [_] => Ok((
-                gamestrike::default_library_root()?,
-                None,
-                default_size,
-                CaptureView("library"),
-            )),
-            [_, flag, root] if flag == "--library" => {
-                Ok((PathBuf::from(root), None, default_size, CaptureView("library")))
-            }
-            [_, flag, root, capture_flag, output]
-                if flag == "--library" && capture_flag == "--capture-preview" =>
-            {
-                Ok((PathBuf::from(root), Some(PathBuf::from(output)), default_size, CaptureView("library")))
-            }
-            [_, flag, root, capture_flag, output, view_flag, view]
-                if flag == "--library"
-                    && capture_flag == "--capture-preview"
-                    && view_flag == "--capture-view" =>
-            {
-                Ok((PathBuf::from(root), Some(PathBuf::from(output)), default_size, parse_capture_view(view)?))
-            }
-            [_, flag, root, capture_flag, output, size_flag, width, height]
-                if flag == "--library"
-                    && capture_flag == "--capture-preview"
-                    && size_flag == "--window-size" =>
-            {
-                let width = width.to_str().ok_or("window width is not UTF-8")?.parse::<u32>()?;
-                let height = height.to_str().ok_or("window height is not UTF-8")?.parse::<u32>()?;
-                if !(880..=3840).contains(&width) || !(620..=2160).contains(&height) {
-                    return Err("capture window size must be between 880x620 and 3840x2160".into());
+        parse_launch_options(&args)
+    }
+
+    fn parse_launch_options(args: &[OsString]) -> Result<LaunchOptions, Box<dyn Error>> {
+        let mut root: Option<PathBuf> = None;
+        let mut capture: Option<PathBuf> = None;
+        let mut window_size = LogicalSize::new(1250.0, 800.0);
+        let mut capture_view = CaptureView("library");
+        let mut has_view = false;
+        let mut has_size = false;
+        let usage = "usage: gamestrike-launcher [--library DIRECTORY [--capture-preview PNG [--capture-view VIEW] [--window-size WIDTH HEIGHT]]]";
+
+        let mut i = 1;
+        while i < args.len() {
+            let flag = args[i].to_str().ok_or(usage)?;
+            match flag {
+                "--library" => {
+                    if root.is_some() || i + 1 >= args.len() {
+                        return Err(usage.into());
+                    }
+                    root = Some(PathBuf::from(&args[i + 1]));
+                    i += 2;
                 }
-                Ok((
-                    PathBuf::from(root),
-                    Some(PathBuf::from(output)),
-                    LogicalSize::new(width as f64, height as f64),
-                    CaptureView("library"),
-                ))
+                "--capture-preview" => {
+                    if capture.is_some() || i + 1 >= args.len() {
+                        return Err(usage.into());
+                    }
+                    capture = Some(PathBuf::from(&args[i + 1]));
+                    i += 2;
+                }
+                "--capture-view" => {
+                    if has_view || i + 1 >= args.len() {
+                        return Err(usage.into());
+                    }
+                    capture_view = parse_capture_view(&args[i + 1])?;
+                    has_view = true;
+                    i += 2;
+                }
+                "--window-size" => {
+                    if has_size || i + 2 >= args.len() {
+                        return Err(usage.into());
+                    }
+                    let width = args[i + 1]
+                        .to_str()
+                        .ok_or("window width is not UTF-8")?
+                        .parse::<u32>()?;
+                    let height = args[i + 2]
+                        .to_str()
+                        .ok_or("window height is not UTF-8")?
+                        .parse::<u32>()?;
+                    if !(880..=3840).contains(&width) || !(620..=2160).contains(&height) {
+                        return Err(
+                            "capture window size must be between 880x620 and 3840x2160".into()
+                        );
+                    }
+                    window_size = LogicalSize::new(width as f64, height as f64);
+                    has_size = true;
+                    i += 3;
+                }
+                _ => return Err(usage.into()),
             }
-            _ => Err(
-                "usage: gamestrike-launcher [--library DIRECTORY [--capture-preview PNG [--capture-view VIEW | --window-size WIDTH HEIGHT]]]".into(),
-            ),
         }
+        if (capture.is_some() && root.is_none()) || ((has_view || has_size) && capture.is_none()) {
+            return Err(usage.into());
+        }
+        let root = match root {
+            Some(path) => path,
+            None => gamestrike::default_library_root()?,
+        };
+        Ok((root, capture, window_size, capture_view))
     }
 
     fn parse_capture_view(raw: &OsString) -> Result<CaptureView, Box<dyn Error>> {
@@ -1008,22 +1144,6 @@ mod launcher_app {
         ("/ui-sounds.js", include_bytes!("../ui/ui-sounds.js"), JS),
         ("/core.js", include_bytes!("../ui/core.js"), JS),
         ("/style-gate.js", include_bytes!("../ui/style-gate.js"), JS),
-        // The Blades, Original, and PWDS Orange styles.
-        (
-            "/classic.html",
-            include_bytes!("../ui/classic.html"),
-            "text/html; charset=utf-8",
-        ),
-        ("/classic.js", include_bytes!("../ui/classic.js"), JS),
-        (
-            "/classic.css",
-            include_bytes!("../ui/classic.css"),
-            "text/css; charset=utf-8",
-        ),
-        ("/scene.js", include_bytes!("../ui/scene.js"), JS),
-        ("/chrome.js", include_bytes!("../ui/chrome.js"), JS),
-        ("/boot.js", include_bytes!("../ui/boot.js"), JS),
-        ("/frame.js", include_bytes!("../ui/frame.js"), JS),
         ("/covers.js", include_bytes!("../ui/covers.js"), JS),
         (
             "/styles.css",
@@ -1045,86 +1165,35 @@ mod launcher_app {
             include_bytes!("../assets/branding/PWDS-logo-orange.svg"),
             "image/svg+xml",
         ),
-        // three.js r170 (MIT), vendored; the add-ons import it by relative path.
+        // Self-hosted variable UI/display/mono webfonts (SIL Open Font License 1.1).
         (
-            "/vendor/three/three.module.min.js",
-            include_bytes!("../ui/vendor/three/three.module.min.js"),
-            JS,
-        ),
-        (
-            "/vendor/three/postprocessing/EffectComposer.js",
-            include_bytes!("../ui/vendor/three/postprocessing/EffectComposer.js"),
-            JS,
-        ),
-        (
-            "/vendor/three/postprocessing/MaskPass.js",
-            include_bytes!("../ui/vendor/three/postprocessing/MaskPass.js"),
-            JS,
-        ),
-        (
-            "/vendor/three/postprocessing/OutputPass.js",
-            include_bytes!("../ui/vendor/three/postprocessing/OutputPass.js"),
-            JS,
-        ),
-        (
-            "/vendor/three/postprocessing/Pass.js",
-            include_bytes!("../ui/vendor/three/postprocessing/Pass.js"),
-            JS,
-        ),
-        (
-            "/vendor/three/postprocessing/RenderPass.js",
-            include_bytes!("../ui/vendor/three/postprocessing/RenderPass.js"),
-            JS,
-        ),
-        (
-            "/vendor/three/postprocessing/ShaderPass.js",
-            include_bytes!("../ui/vendor/three/postprocessing/ShaderPass.js"),
-            JS,
-        ),
-        (
-            "/vendor/three/postprocessing/UnrealBloomPass.js",
-            include_bytes!("../ui/vendor/three/postprocessing/UnrealBloomPass.js"),
-            JS,
-        ),
-        (
-            "/vendor/three/shaders/CopyShader.js",
-            include_bytes!("../ui/vendor/three/shaders/CopyShader.js"),
-            JS,
-        ),
-        (
-            "/vendor/three/shaders/LuminosityHighPassShader.js",
-            include_bytes!("../ui/vendor/three/shaders/LuminosityHighPassShader.js"),
-            JS,
-        ),
-        (
-            "/vendor/three/shaders/OutputShader.js",
-            include_bytes!("../ui/vendor/three/shaders/OutputShader.js"),
-            JS,
-        ),
-        // Nova Square, Rajdhani, and Share Tech Mono (SIL Open Font License 1.1), Latin subsets.
-        (
-            "/fonts/nova-square-latin-400-normal.woff2",
-            include_bytes!("../ui/fonts/nova-square-latin-400-normal.woff2"),
+            "/fonts/ibm-plex-sans-latin.woff2",
+            include_bytes!("../ui/fonts/ibm-plex-sans-latin.woff2"),
             WOFF2,
         ),
         (
-            "/fonts/rajdhani-latin-500-normal.woff2",
-            include_bytes!("../ui/fonts/rajdhani-latin-500-normal.woff2"),
+            "/fonts/ibm-plex-sans-latin-ext.woff2",
+            include_bytes!("../ui/fonts/ibm-plex-sans-latin-ext.woff2"),
             WOFF2,
         ),
         (
-            "/fonts/rajdhani-latin-600-normal.woff2",
-            include_bytes!("../ui/fonts/rajdhani-latin-600-normal.woff2"),
+            "/fonts/archivo-latin.woff2",
+            include_bytes!("../ui/fonts/archivo-latin.woff2"),
             WOFF2,
         ),
         (
-            "/fonts/rajdhani-latin-700-normal.woff2",
-            include_bytes!("../ui/fonts/rajdhani-latin-700-normal.woff2"),
+            "/fonts/archivo-latin-ext.woff2",
+            include_bytes!("../ui/fonts/archivo-latin-ext.woff2"),
             WOFF2,
         ),
         (
-            "/fonts/share-tech-mono-latin-400-normal.woff2",
-            include_bytes!("../ui/fonts/share-tech-mono-latin-400-normal.woff2"),
+            "/fonts/jetbrains-mono-latin.woff2",
+            include_bytes!("../ui/fonts/jetbrains-mono-latin.woff2"),
+            WOFF2,
+        ),
+        (
+            "/fonts/jetbrains-mono-latin-ext.woff2",
+            include_bytes!("../ui/fonts/jetbrains-mono-latin-ext.woff2"),
             WOFF2,
         ),
     ];
@@ -2075,8 +2144,61 @@ mod launcher_app {
                     }
                 }
             }
-            assert!(bundled("/vendor/three/three.module.js").is_none());
+            assert!(bundled("/vendor/three/three.module.min.js").is_none());
+            assert!(bundled("/classic.html").is_none());
+            assert!(bundled("/scene.js").is_none());
             assert!(bundled("/fonts/OFL-Orbitron.txt").is_none());
+        }
+
+        #[test]
+        fn dropped_files_classify_html_zip_programs_and_reject_unknowns() {
+            assert_eq!(
+                classify_dropped_path(Path::new("game.html")),
+                DroppedKind::HtmlGame
+            );
+            assert_eq!(
+                classify_dropped_path(Path::new("GAME.ZIP")),
+                DroppedKind::HtmlGame
+            );
+            assert_eq!(
+                classify_dropped_path(Path::new("notes.txt")),
+                DroppedKind::Unsupported
+            );
+            #[cfg(windows)]
+            {
+                assert_eq!(
+                    classify_dropped_path(Path::new("app.exe")),
+                    DroppedKind::Program
+                );
+                assert_eq!(
+                    classify_dropped_path(Path::new("shortcut.lnk")),
+                    DroppedKind::Program
+                );
+            }
+        }
+
+        #[test]
+        fn capture_cli_allows_combining_view_and_window_size() {
+            let args: Vec<OsString> = [
+                "gamestrike-launcher",
+                "--library",
+                "lib",
+                "--capture-preview",
+                "out.png",
+                "--capture-view",
+                "detail",
+                "--window-size",
+                "880",
+                "620",
+            ]
+            .into_iter()
+            .map(OsString::from)
+            .collect();
+            let (root, out, size, view) = parse_launch_options(&args).unwrap();
+            assert_eq!(root, PathBuf::from("lib"));
+            assert_eq!(out, Some(PathBuf::from("out.png")));
+            assert_eq!(size, LogicalSize::new(880.0, 620.0));
+            assert_eq!(view.0, "detail");
         }
 
         #[test]

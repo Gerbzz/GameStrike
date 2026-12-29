@@ -176,13 +176,9 @@ jobs:
           node --check ui/core.js
           node --check ui/app.js
           node --check ui/ui-sounds.js
-          node --check ui/classic.js
           node --check ui/style-gate.js
-          node --check ui/frame.js
           node --check ui/covers.js
-          node --check ui/scene.js
-          node --check ui/chrome.js
-          node --check ui/boot.js
+          node --check scripts/e2e-ui-smoke.cjs
       - name: Launcher logic tests
         run: node --test ui/*.test.cjs
 
