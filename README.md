@@ -1,210 +1,172 @@
 <p align="center">
-  <img src="assets/branding/GameStrike.png" alt="Approved GameStrike PWDS Strike v2 logo" width="160" height="160">
+  <a href="https://gerbzz.github.io/GameStrike/"><strong>GameStrike website</strong></a>
+  &nbsp; · &nbsp; <a href="https://github.com/Gerbzz/GameStrike/releases/latest">Windows download</a>
+  &nbsp; · &nbsp; <a href="https://gerbzz.github.io/GameStrike/#ch-timeline">Gallery</a>
+</p>
+
+<p align="center">
+  <img src="assets/branding/GameStrike.png" alt="Approved GameStrike v2 PWDS Strike logo" width="128" height="128" />
 </p>
 
 <h1 align="center">GameStrike</h1>
 
-<p align="center"><strong>One console-style launcher for all your games, on Windows, Linux, and macOS.</strong><br>
-GameStrike finds the games you have installed with Steam, Epic Games, the EA app, the Microsoft Store, GOG Galaxy, Ubisoft Connect, and Battle.net, lets you add any program and the HTML games you download, and shows them all in a framed game collection floating in a glowing 3D dome, for mouse, keyboard, or controller. It never signs in to a store. HTML games run offline in their own isolated window, with saves kept per game.</p>
-
 <p align="center">
-  <a href="#what-works-today">What works</a> ·
-  <a href="#screenshots">Screenshots</a> ·
-  <a href="#platforms">Platforms</a> ·
-  <a href="#build-and-run">Build and run</a> ·
-  <a href="#how-games-are-isolated">Isolation</a> ·
-  <a href="#verification">Verification</a> ·
-  <a href="#limitations">Limitations</a> ·
-  <a href="#credits-and-license">Credits</a>
+  <strong>One local desktop launcher for your PC store games, custom programs, and offline HTML5 games.</strong>
 </p>
 
-![Native PWDS orange Games collection with 12 owned synthetic game covers and the Games navigation selected](docs/screenshots/native-pwds-library-bb37eba.png)
+<p align="center">
+  Rust 2024 &nbsp; · &nbsp; Windows x64, Linux &amp; macOS &nbsp; · &nbsp; <a href="https://github.com/Gerbzz/GameStrike/actions/workflows/cross-platform.yml">Cross-platform CI</a> &nbsp; · &nbsp; <a href="https://github.com/Gerbzz/GameStrike/actions/workflows/release-windows.yml">Windows releases</a> &nbsp; · &nbsp; <a href="docs/PLAYER_SECURITY.md">Player security</a>
+</p>
 
-**Selected native PWDS design — engineering candidate.** This actual `gamestrike-desktop` capture comes from [draft PR #15](https://github.com/Gerbzz/GameStrike/pull/15), using owned synthetic games in hosted Windows CI. Native Music playback remains unavailable.
+<p align="center">
+  <a href="https://gerbzz.github.io/GameStrike/"><img src="docs/assets/gamestrike-library.png" width="100%" alt="GameStrike Game Collection dashboard showing store filters, illustrated and cached game covers, and keyboard/controller prompts" /></a>
+</p>
 
 > [!IMPORTANT]
-> **Early, unreleased software.** There is no installer or signed binary yet; you build it from source. Imported games are untrusted code. Offline mode blocks their network traffic, but the player is **not** an operating-system sandbox. Read [Limitations](#limitations) before running games you don't trust.
+> **Imported HTML games are untrusted code.** Offline mode blocks their network traffic at the browser layer (strict CSP, owned 403 loopback sink-hole proxy, and WebRTC policy), but `gamestrike-player` is **not** an operating-system sandbox. Review [Limitations](#limitations) and [docs/PLAYER_SECURITY.md](docs/PLAYER_SECURITY.md) before running untrusted games.
 
-## Rust rewrite direction
+## Quick start
 
-- **Target:** A native Rust desktop universal game launcher for installed and local HTML games, with integrated soundboard, voice changer, and music. This is a desktop rewrite, not a website or browser-based replacement. The core app must remain usable locally without forced provider login, while preserving the selected PWDS orange design and branding.
-- **Current implementation:** `main` still builds the Windows HTML-game launcher described below: Rust library/player/launcher code with an HTML/CSS/JavaScript interface in Wry/WebView2. It is not yet a Rust-rendered UI. The separate `gamestrike-desktop` implementation in [draft PR #15](https://github.com/Gerbzz/GameStrike/pull/15) uses native Rust eframe/egui and Wgpu; the selected native screenshots document that engineering branch, not a completed default-branch migration. The native branch retains a separate optional HTML-game player.
-- **Remaining migration:** Bring the native desktop and universal-launcher work onto the default branch only after feature parity and acceptance. Finish native soundboard/voice host integrations and real music device output; the native Music queue/playlist work does not yet provide playback, and the synthetic audio core is not a functioning selectable microphone. Native launcher management, controller/settings parity, and platform/hardware acceptance also remain. The rewrite is in progress, not a finished Rust-only release.
+<p align="center">
+  <img src="docs/assets/gamestrike-overview.svg" alt="Scan Stores locally without logins, Play Offline in an isolated player window, and keep Local Saves separate per game." width="100%" />
+</p>
+
+1. Download the [latest Windows x64 portable ZIP](https://github.com/Gerbzz/GameStrike/releases/latest) (`GameStrike-windows-x64.zip`), verify its SHA-256 hash against `SHA256SUMS.txt`, extract it, and open `gamestrike-launcher.exe`. (Or build from source on Windows, Linux, or macOS — see [Build and verify](#development).)
+2. **Scan PC stores without signing in:** GameStrike reads local install manifests read-only for **Steam**, **Epic Games**, **GOG Galaxy**, **Ubisoft Connect**, the **EA app** (best effort), **Battle.net**, and the **Microsoft Store / Xbox app**. No store accounts, passwords, or writes to store folders.
+3. **Import local HTML5 games or programs:** Press <kbd>Ctrl+O</kbd> or click **Add game** to import a single `.html`/`.htm` file, a `.zip` archive (with `index.html` at root or inside one wrapper folder), or any custom executable/shortcut.
+4. **Play offline with per-game saves:** Imported HTML games open in a separate `gamestrike-player` process with its own browser origin and profile folder (`localStorage`, IndexedDB, cookies). Choose **Play with network…** only for games you trust; focus always starts on **Go back**.
+
+## Explore the workspace
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <a href="docs/assets/gamestrike-detail.png"><img src="docs/assets/gamestrike-detail.png" width="100%" alt="GameStrike detail view for an imported HTML game with offline/network launch actions, custom cover controls, and metadata" /></a>
+      <br/><strong>Game details &amp; cover pipeline</strong><br/>
+      Launch offline or with network consent, customize covers (decoded by memory-safe Rust <code>image</code> limits and re-encoded as PNGs), rename, tag sources, or manage saves.
+    </td>
+    <td width="50%" valign="top">
+      <a href="docs/assets/gamestrike-stores.png"><img src="docs/assets/gamestrike-stores.png" width="100%" alt="Store Libraries settings overlay toggling read-only discovery across seven PC stores and custom programs" /></a>
+      <br/><strong>Read-only store discovery</strong><br/>
+      Enable or disable individual PC store scanners in Settings. Uninstalled games never erase your favorites, custom covers, renames, or play counts.
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <a href="docs/assets/gamestrike-network-consent.png"><img src="docs/assets/gamestrike-network-consent.png" width="100%" alt="Network Access consent dialog asking before permitting an HTML game to reach the network, with Go Back focused" /></a>
+      <br/><strong>Explicit network consent</strong><br/>
+      Offline mode is always the default and reports blocked game requests on exit. Network access prompts every time with focus safely on <strong>Go back</strong>.
+    </td>
+    <td width="50%" valign="top">
+      <a href="docs/assets/gamestrike-saves.png"><img src="docs/assets/gamestrike-saves.png" width="100%" alt="Per-game save management showing localStorage, IndexedDB, and cookies isolation with clear saves and remove controls" /></a>
+      <br/><strong>Per-game save profiles</strong><br/>
+      Each game runs on a unique origin with an exclusive OS lock file. Remove a game with <code>--keep-saves</code> and re-importing the same file restores its saves.
+    </td>
+  </tr>
+  <tr>
+    <td colspan="2" valign="top">
+      <a href="docs/assets/gamestrike-native-library.png"><img src="docs/assets/gamestrike-native-library.png" width="100%" alt="Native Rust gamestrike-desktop PWDS collection rendered via eframe/egui-wgpu with 12 owned synthetic fixtures" /></a>
+      <br/><strong>Native Rust desktop engineering slice (<code>gamestrike-desktop</code>)</strong><br/>
+      In-progress native <code>eframe</code>/<code>egui-wgpu</code> + WGSL renderer captured on hosted Windows CI using owned synthetic fixtures (commit <code>bb37eba</code>). Native Music playback and selectable soundboard/voice audio devices remain in development; the primary shipping launcher is <code>gamestrike-launcher</code>.
+    </td>
+  </tr>
+</table>
+
+<p align="center">
+  <a href="https://gerbzz.github.io/GameStrike/#ch-timeline">Open the interactive gallery &amp; module index on the GameStrike website</a>
+</p>
 
 ## What works today
 
-Everything in this section is implemented in this repository and covered by the checks listed under [Verification](#verification).
+- **7 PC store scanners + custom programs:** Steam (Windows, Linux, macOS), Epic Games, GOG Galaxy, Ubisoft Connect, EA app (best effort), Battle.net, and Microsoft Store / Xbox app (Windows), plus custom executables, shortcuts, app bundles, and `.desktop` entries. Store games launch strictly via allow-listed URI schemes or direct argument vectors (never through a shell).
+- **2026 PWDS Strike Dark-Studio workspace:** Resizable 3-pane desktop layout (`Grid` / `List`, live right inspector, `Ctrl+F` search, sort cycle, favorites, source tags, hidden titles), WebGL 2 dome with still-frame fallback, reduced-motion and forced-colors support, keyboard shortcuts, standard gamepad A/B/X/Y input with non-repeating dialog guards, and runtime-synthesized Web Audio UI cues (zero audio samples).
+- **Hardened HTML5 / ZIP import:** Single `.html`/`.htm` files or `.zip` archives (root or single wrapper folder). Rejects zip-slip traversal, absolute/drive paths, Windows device names, symlinks, case-insensitive duplicates, ambiguous entry points, zip bombs, and corrupt archives; publishes atomically.
+- **Process & origin isolation:** `gamestrike-launcher` serves only compile-time bundled UI files under `default-src 'none'` and accepts 21 strictly typed JSON commands (`<= 1 KiB`, `deny_unknown_fields`). `gamestrike-player` runs as a separate child process with zero host IPC, per-game origin and profile folder, strict CSP, owned 403 loopback sink-hole proxy, blocked non-proxied WebRTC UDP, and refusal of elevated (high-integrity) execution.
+- **Headless CLI (`gamestrike` / `gamestrike-cli`):** `import`, `list`, `rename`, `reset-saves`, `remove [--keep-saves]`, `set-source`, `favorite`, `set-cover`, `undo-cover`, `reset-cover`, `add-program`, `refresh-stores --fixtures`, and `stores`.
 
-**Store libraries**
-- **Finds installed games** from Steam (Windows, Linux, macOS), Epic Games, GOG Galaxy, Ubisoft Connect, the EA app (best effort), Battle.net, and the Microsoft Store and Xbox app (Windows), by reading each launcher's own install records on this computer. No store accounts, logins, credentials, or network; nothing is written to the stores' folders. Steam's own cached library art becomes the cover: its portrait art when there is some, else a portrait GameStrike composes from Steam's wide hero art and logo, or its header.
-- **Launches them** with A through the store's own launcher link (for example `steam://rungameid/...`) or program, from an allow-list, with arguments passed as a list and never through a shell. GameStrike counts its launches; it does not track play time.
-- **Custom programs**: add any program, shortcut, app bundle, or `.desktop` entry, with optional arguments and a working folder.
-- Rescans on start and on *Refresh store libraries*. Uninstalled games disappear, or stay marked *Not installed* if you favorited, renamed, played, hid, or gave them a cover; your data is never deleted by a rescan. Hide games, favorite them, set your own covers, rename them, and turn any store off in *Settings → Store libraries*.
-- See the [support matrix](docs/LAUNCHER_UI.md#store-libraries) for exactly what is read and how each store's games start.
+## Platforms & isolation evidence
 
-**HTML games**
-- Add a game through the native file picker: a single `.html`/`.htm` file, or a `.zip` with `index.html` at its root or inside one wrapper folder. GameStrike copies the files into its own library; your original download is never modified.
-- Re-adding the exact same file is recognized, and the game keeps its saves.
-- **PWDS Collection** is the only dashboard: the orange frame, emblem, sidebar, dense cover grid and selected-game bottom bar. Earlier theme preferences migrate to this design without changing sound or library preferences.
-- **Covers.** A game with no art gets illustrated box art drawn by GameStrike, or an image in the game's own files (for example `icon.png` or `thumbnail.png`), and you can set your own from a local image, then undo or reset it. Every cover image is untrusted: it is decoded by memory-safe Rust code with size limits and re-encoded as a new PNG inside the library.
-- **Favorites and sources.** Mark favorites, and note where a game came from (1 to 32 characters); both become sidebar filters. There are no rows or logos for stores GameStrike does not support.
-- Search by title, and sort by recently played, title, or date added.
-- **Manage** a game: rename it, clear its saves, or remove it. A removal can keep the saves, so adding the same file again brings them back.
-- Problems are reported rather than hidden. One unreadable folder doesn't hide the rest of the library, and a game whose files have disappeared shows *Files missing* and won't launch.
+Only platforms built and tested in [cross-platform CI](https://github.com/Gerbzz/GameStrike/actions/workflows/cross-platform.yml) — including the real loopback TCP/UDP isolation test (`tests/player_isolation.rs`) — count as verified. See [docs/PLAYER_SECURITY.md](docs/PLAYER_SECURITY.md#per-platform-implementation) for per-OS implementation details and measurements.
 
-**Playing**
-- **Play offline** (the default) opens the game in a separate `gamestrike-player` window. The game's network requests are blocked. When the game closes, the launcher says how many requests the game itself attempted, so you can decide whether it needs network access.
-- **Play with network…** asks for consent first; focus starts on *Go back*.
-- Each game has its own browser origin and profile, so `localStorage`, IndexedDB, and cookies persist across launches and never mix between games.
-- Only one game runs at a time. While it runs, the launcher shows *Playing*, pauses its 3D scene and sounds, and the game can't be removed or cleared.
-
-**Input**
-- Mouse, keyboard (arrows, Enter, Tab between the grid and sidebar, `S` sort, `N` network, `F` favorite, `I` details, `F2`, `Delete`, `/` or `Ctrl+F` search, `M` mute, `Esc`), and a standard-mapping controller: D-pad or stick to move, **A** to select (a cover opens its details), **B** back, **X** between the grid and the filters, **Y** sort (favorite in the details). Prompts show ringed A/B/X/Y buttons after controller input and keys after keyboard input. A held button never repeats, so it can't confirm a dialog that opens underneath it. Every control has a visible focus state and a screen-reader label.
-- Original interface sounds (move, select, open, back, launch, error) and a quiet ambient hum, synthesized at run time from oscillators and filtered noise; no samples. Mute them with `M` or in *Settings*.
-- Reduced motion turns the 3D scene into still frames with no camera moves, lays the panels flat, and makes every transition instant. High-contrast (forced colors) is respected.
-- Without WebGL 2, or if the GPU context is lost, the same dome net is painted as a still image and the interface works the same.
-
-**Command line** (`gamestrike`): `import`, `list`, `rename`, `reset-saves`, `remove [--keep-saves]`, `set-source`, `favorite`, `set-cover`, `undo-cover`, `reset-cover`, `add-program`, `refresh-stores --fixtures` (synthetic fixtures, for tests), and `stores`.
-
-## Screenshots
-
-The active images show the selected PWDS orange native engineering candidate from [draft PR #15](https://github.com/Gerbzz/GameStrike/pull/15), source [`bb37eba`](https://github.com/Gerbzz/GameStrike/commit/bb37eba8f432d7ac5d067be77ac58b5a3255de90). They are unchanged framebuffer captures from [Windows native CI run 39857448253](https://github.com/Gerbzz/GameStrike/actions/runs/39857448253), [artifact 12459928415](https://github.com/Gerbzz/GameStrike/actions/runs/39857448253/artifacts/12459928415).
-
-**Games collection:** the image above is the 1672 × 941 `library-target.png` capture. All 12 games and their covers are owned synthetic fixtures; no real game library was read.
-
-**Startup:** the 1250 × 800 `boot-3.5.png` capture freezes the native startup at 3.5 seconds, with the PWDS emblem and orange ring.
-
-![Native PWDS startup at 3.5 seconds, showing the orange PWDS emblem and GameStrike wordmark](docs/screenshots/native-pwds-startup-bb37eba.png)
-
-These captures document native rendering. They do not establish local interactive or audio-device acceptance; native Music playback remains unavailable.
-
-## Platforms
-
-Only platforms that GitHub Actions has built **and** tested, including the real player isolation test, count as supported. See [docs/PLAYER_SECURITY.md](docs/PLAYER_SECURITY.md#per-platform-implementation) for how each guarantee is implemented per OS.
-
-| Platform | Engine | Status | Evidence |
+| Platform | Engine | Status | Default library path |
 | --- | --- | --- | --- |
-| Windows (CI: `windows-latest`, Windows Server 2025 image) | WebView2 | **Supported** | [CI run 39416805857, windows job](https://github.com/Gerbzz/GameStrike/actions/runs/39416805857/job/118607705853): fmt, clippy, Rust and JS tests, real-player isolation test, release build, player smoke test, launcher captures |
-| Linux x64 (CI: `ubuntu-latest`, Ubuntu 24.04) | WebKitGTK 4.1 (2.52.6 in CI) | **Supported** | [same run, ubuntu job](https://github.com/Gerbzz/GameStrike/actions/runs/39416805857/job/118607706165): the same steps, with the player and launcher windows under Xvfb |
-| macOS 14 or later (CI: `macos-latest`, macOS 26.6 on Apple silicon; 14 and 15 not tested) | WKWebView | **Supported** | [same run, macOS job](https://github.com/Gerbzz/GameStrike/actions/runs/39416805857/job/118607706357): the same steps |
+| Windows 10/11 x64 | WebView2 | **Supported** | `%LOCALAPPDATA%\GameStrike\Library` |
+| Linux x64 | WebKitGTK 4.1 | **Supported** (CI under Xvfb) | `$XDG_DATA_HOME/gamestrike/library` (`~/.local/share/gamestrike/library`) |
+| macOS 14+ | WKWebView | **Supported** (CI on Apple silicon) | `~/Library/Application Support/GameStrike/Library` |
 
-Platform caveats that apply even when a platform is verified:
-- **Linux and macOS:** WebRTC is switched off for games in both offline and network mode, because WebKit offers no way to limit its UDP to the proxy. Games that need WebRTC will not work there.
-- **macOS:** turning WebRTC off uses WebKit's private peer-connection preference; if a future macOS removes it, the player refuses to start rather than run without it. Each game's saves live in a WebKit data store named after the game ID (outside the library folder), so the library's "game data" size shows 0, and copying a library folder to another Mac does not copy its saves. Needs macOS 14 for per-game data stores; older versions are refused.
-- **macOS:** Clear saves deletes every website data type from the game's data store through WebKit's public API; the empty store folder stays. Launcher captures in CI come out at the runner's screen size (1024 × 645), not the requested 1250 × 800.
-- **Windows:** in 3 of about 10 Windows CI runs on this branch, the second offline launch of a game failed its first same-origin `fetch()` (blocked by the offline proxy, so nothing leaked). The probe now retries that fetch and logs the attempts; games that fetch their own files may see the same occasional failure. The cause is not yet known.
-- **Windows:** WebView2's helper processes can hold a game's profile files open for a moment after the player exits. Clearing saves or removing a game right after closing it retries the delete for up to five seconds (CI hit this twice before the retry was added).
-- **All platforms:** the player is not an OS sandbox (no AppContainer, bubblewrap, or App Sandbox). Saves are kept in the engine's own format, so they do not move between operating systems.
+## Development
 
-## Build and run
+<details>
+<summary><strong>Workspace guide</strong> · Four Rust binaries, audio contract crate, and studio UI</summary>
 
-Stable Rust with edition 2024 support, plus:
+| Component | Path | What it does |
+| --- | --- | --- |
+| Core library & importer | [`src/lib.rs`](src/lib.rs) | `#![forbid(unsafe_code)]` library catalog, hardened HTML/ZIP validation, atomic publishing, and memory-safe cover decoding/re-encoding. |
+| Studio launcher | [`src/launcher.rs`](src/launcher.rs) & [`ui/`](ui/) | Trusted `tao` + `wry` desktop shell serving compile-time bundled UI assets and 21 typed JSON IPC commands. |
+| Isolated HTML5 player | [`src/player.rs`](src/player.rs) | Dedicated child process per game with unique origin, profile lock, strict CSP, owned 403 sink-hole proxy, and zero host IPC. |
+| Store library scanners | [`src/stores.rs`](src/stores.rs) | Read-only local manifest/registry parsers for Steam, Epic, GOG, Ubisoft, EA, Battle.net, and Microsoft Store plus allow-listed launching. |
+| Headless CLI | [`src/main.rs`](src/main.rs) | Scriptable library management packaged as `gamestrike-cli.exe` in Windows release ZIPs. |
+| Native desktop slice | [`src/bin/desktop.rs`](src/bin/desktop.rs), [`src/native_ui/`](src/native_ui/), [`src/music/`](src/music/) | Optional `native-ui` / `native-music-host` Rust `eframe`/`egui-wgpu` renderer, WGSL shaders, framebuffer capture contracts, and bounded MP3/WAV/FLAC decoder contracts. |
+| Audio contracts crate | [`crates/gamestrike-audio-core`](crates/gamestrike-audio-core) | Standalone safe Rust synthetic communication-audio lifecycle, endpoint, and signal contracts. |
+| Architecture & security docs | [`PROJECT.md`](PROJECT.md), [`docs/PLAYER_SECURITY.md`](docs/PLAYER_SECURITY.md), [`docs/LAUNCHER_UI.md`](docs/LAUNCHER_UI.md) | Detailed trust boundaries, per-OS isolation measurements, IPC schema, and store support matrix. |
 
-| OS | Prerequisites |
-| --- | --- |
-| Windows 10/11 | The [WebView2 runtime](https://developer.microsoft.com/microsoft-edge/webview2/) (preinstalled on Windows 11) and the MSVC build tools. |
-| Linux | WebKitGTK 4.1 and GTK 3 development packages. Debian/Ubuntu: `sudo apt install libwebkit2gtk-4.1-dev libgtk-3-dev libsoup-3.0-dev libjavascriptcoregtk-4.1-dev`. Fedora: `webkit2gtk4.1-devel gtk3-devel libsoup3-devel`. |
-| macOS 14+ | Xcode Command Line Tools (`xcode-select --install`). |
+</details>
 
-```sh
-cargo build --locked --release --features launcher --bins
-./target/release/gamestrike-launcher        # .\target\release\gamestrike-launcher.exe on Windows
-```
+<details>
+<summary><strong>Build, test, and verify downloads</strong></summary>
 
-The `launcher-windows` / `player-windows` feature names from earlier versions still work; `launcher-linux` and `launcher-macos` are aliases too. The launcher expects `gamestrike-player` in the same folder, which this build produces. Pass `--library DIRECTORY` to use another folder, for example a throwaway test library. Default library locations:
+**Prerequisites:** Stable Rust with edition 2024 support (`1.96+`), Node.js 20+ (for UI unit tests), plus OS WebView headers (Windows: MSVC Build Tools + WebView2 Runtime; Debian/Ubuntu: `libwebkit2gtk-4.1-dev libgtk-3-dev libsoup-3.0-dev libjavascriptcoregtk-4.1-dev`; Fedora: `webkit2gtk4.1-devel gtk3-devel libsoup3-devel`; macOS 14+: Xcode Command Line Tools).
 
-| OS | Default library |
-| --- | --- |
-| Windows | `%LOCALAPPDATA%\GameStrike\Library` (unchanged, so existing libraries and saves keep working) |
-| Linux | `$XDG_DATA_HOME/gamestrike/library`, usually `~/.local/share/gamestrike/library` |
-| macOS | `~/Library/Application Support/GameStrike/Library` (saves: WebKit data stores, see above) |
+```powershell
+# Verify branding assets and provenance
+py -3 scripts/verify_branding.py --root .
 
-```text
-gamestrike --library DIR import GAME.html|GAME.zip
-gamestrike --library DIR list
-gamestrike --library DIR rename GAME_UUID "New title"
-gamestrike --library DIR reset-saves GAME_UUID
-gamestrike --library DIR remove GAME_UUID [--keep-saves]
-gamestrike-player --library DIR --id GAME_UUID --offline|--allow-network
-```
+# Frontend syntax & 56+ Node unit tests
+Get-ChildItem ui\*.js, ui\*.cjs, scripts\*.cjs | ForEach-Object { node --check $_.FullName }
+$tests = @(Get-ChildItem ui\*.test.cjs | ForEach-Object { $_.FullName })
+node --test @tests
 
-**Tests**
-
-```sh
+# Rust formatting, lint, and unit suites
 cargo fmt --all -- --check
+cargo fmt --manifest-path crates/gamestrike-audio-core/Cargo.toml -- --check
 cargo clippy --locked --features launcher --all-targets -- -D warnings
+cargo test --manifest-path crates/gamestrike-audio-core/Cargo.toml --locked
 cargo test --locked --features launcher
-node --test ui/app.test.cjs
-# Opens real player windows for about 30 seconds (prefix with `xvfb-run -a` on headless Linux):
+
+# Real-player loopback TCP/UDP isolation test (prefix with `xvfb-run -a` on headless Linux)
 cargo test --locked --features launcher --test player_isolation -- --ignored --nocapture
-# Release launch and capture smoke test with synthetic games (Linux/macOS; Windows: scripts/hosted-library-capture.ps1):
-bash scripts/hosted-library-capture.sh target/release /tmp/gamestrike-capture
+
+# Build launcher, isolated player, CLI, and optional native desktop binary
+cargo build --locked --release --features launcher --bins
+cargo build --locked --release --no-default-features --features native-music-host --bin gamestrike-desktop
 ```
 
-## How games are isolated
+**Verify a Windows release download (PowerShell):**
 
-| Layer | What it does |
-| --- | --- |
-| Separate process | Game HTML runs only in `gamestrike-player`, never in the launcher's WebView. The player registers no IPC handler or host objects, and disables WebView2 web messages and host objects before loading the game. A source test fails if any of that is added. |
-| Per-game origin and profile | Each game is served from `https://gamestrike<uuid>.localhost` with its own WebView2 data folder. |
-| Files | Only canonical files inside that game's content folder are served. `file://` fetches, frames, and navigation are blocked, as are other origins, popups, downloads, permission prompts, and external protocol launches. |
-| Offline mode | A strict Content-Security-Policy (only the game's own origin plus `data:`/`blob:`) on every response, plus a proxy owned by the player that answers every HTTP, HTTPS, and WebSocket connection with 403, including loopback. WebRTC is restricted to proxied traffic, which blocks its UDP. |
-| Network mode | Only plugins and base-URL changes are restricted. The game can reach the network, and you are told so first. |
-| Launcher | Serves only its bundled files (the two style pages and their scripts and styles, the vendored three.js, fonts) under `default-src 'none'`, plus cover PNGs that GameStrike encoded, by game ID only. It accepts twenty-one JSON commands, and only from its own origin. The page never supplies a file path, link, or program; Rust validates every game ID. The 3D scene is decoration; the only game content it receives is the selected game's cover. |
-| Store games | Trusted apps you installed with their store. GameStrike only reads the stores' install records (never credentials or tokens) and starts a game through its store's link, from an allow-list of schemes with URL-safe characters only, or through the store's or your own program with its arguments as a list, never a shell. They run as ordinary programs, outside GameStrike's HTML isolation. |
-| Covers | Untrusted cover images are decoded only by the memory-safe Rust `image` crate (PNG, JPEG, GIF, WebP; 16 MiB per file, 8192 px per side, 256 MiB of decoder memory), scaled to fit 600 × 900, and re-encoded as a new PNG inside the library. SVG and HTML are refused. |
-| Imports | Rejects path traversal (zip-slip), absolute and drive paths, Windows device names, links and special files, case-insensitive duplicates, ambiguous entry points, unsupported compression, zip bombs (expansion ratio and size limits), and corrupt archives. Extraction is staged and published atomically. |
-| Integrity | The player refuses to open imported games from an elevated (high-integrity) process. |
+```powershell
+Get-FileHash .\GameStrike-windows-x64.zip -Algorithm SHA256
+```
 
-The details and remaining open questions are in [docs/PLAYER_SECURITY.md](docs/PLAYER_SECURITY.md). The launcher's IPC and input model is in [docs/LAUNCHER_UI.md](docs/LAUNCHER_UI.md).
+Compare the output against `SHA256SUMS.txt` or `build-manifest.json` from the same GitHub Release. Automated Windows x64 builds run via [`.github/workflows/release-windows.yml`](.github/workflows/release-windows.yml) with PE x64 header checks, `verify_branding.py` PE icon checks, and optional Azure Artifact Signing.
 
-## Verification
-
-Linux and macOS results come from CI only; see [Platforms](#platforms) and the per-OS tables in [docs/PLAYER_SECURITY.md](docs/PLAYER_SECURITY.md#linux-and-macos-measurements). The rest of this section is the Windows record.
-
-Results as of 2026-10-17 on Windows 11 Pro, WebView2 runtime as installed on the dev PC and on GitHub's `windows-latest` runner.
-
-**Automated, all passing in [cross-platform CI](https://github.com/Gerbzz/GameStrike/actions/workflows/cross-platform.yml) on Windows, Linux, and macOS:**
-- Rust: 57 library tests (19 of them for the store scanners, the launch allow-list, and the store catalog), 14 player tests (15 on Linux and macOS), 9 launcher tests, and 2 player command-line tests, plus the real-player isolation test. Besides the areas below, they cover cover decoding and its limits (including a forged 9000 × 9000 PNG header), custom, automatic, undone, and reset covers, sources and favorites, the cover endpoint, that every bundled UI file is served and every module import resolves, that the earlier styles' capture views open their own page, and that the launcher refuses store commands carrying a link or a path. They cover zip-slip, drive paths, device names, corrupt and empty files, expansion limits, duplicate and legacy re-imports, removal with and without saves, restoring kept saves, clearing saves, the per-game lock, rename validation, tolerant scanning, missing files, the launcher's origin and command allow-list, and CSP headers.
-- JavaScript: 25 tests of sorting, search, the sidebar filters built from library data (store rows only for stores with games, Hidden), store status lines, the menu button, the source rule, cover URLs, grid reflow and list movement, the style list and its cycle, the Collection scale and column count, the generated box art rules, the seeded random generator, the dome net, the earlier shelf and perspective helpers, controller edge detection and repeat, and formatting.
-- **Real player isolation test** (`tests/player_isolation.rs`). It runs the real WebView2 player against a bundled probe page, with a harness listening on loopback over TCP and UDP.
-  - Offline, twice: 0 TCP and 0 UDP connections reached the harness. Fetch, XHR, WebSocket, image, `file://`, other-origin requests, and popups were all blocked.
-  - Network mode, as a control: the same probe reached the harness (8 TCP connections, 4 UDP packets), which shows the offline zeros mean "blocked", not "unobservable".
-  - Saves: `localStorage` and IndexedDB counters reached 3 across relaunches. A second game started at 1, so the profiles are separate.
-  - A second player for a running game is refused.
-
-**Manual run of the real app** (computer use, build at `c888e7e`, before the console-style restyle; the Rust side is unchanged since apart from `bc6fd31`):
-- Native picker: cancel left the library unchanged; an HTML import was added and selected.
-- Offline launch, then the player closed back to the launcher with an exit message.
-- Relaunch: the save counter kept its `localStorage` points and IndexedDB count, and play count went to 2.
-- While a game ran, the launcher showed *Playing* and disabled Play.
-- A wrapped ZIP imported, and its relative CSS and JS loaded offline.
-- A zip-slip archive ("ZIP contains an unsafe path") and a corrupt archive were rejected with a message, leaving the library unchanged.
-
-That run found two issues, both fixed in `bc6fd31`: the offline summary counted WebView2's own background requests as the game's, and the corrupt-ZIP error was too technical.
-
-**Historical renderer verification.** The baseline run [39336633107](https://github.com/Gerbzz/GameStrike/actions/runs/39336633107) captured Blades, Original, and PWDS Orange before this work, under the same file names the later runs use (`legacy-*.png`). Run to run, the Windows and macOS captures of those styles differ only in the profile clock and in where the animated bokeh and glow happen to be (under 1.2 % of pixels, inside the same regions), which is also how much two runs of the unchanged baseline differ from each other. The Linux captures vary much more between any two runs, baseline included, because Xvfb captures the Blades and Original views at different points of their CSS animations. To rule that out, the pages before and after were also rendered side by side in Chrome with a fixed clock and every animation frozen at the same instant: all nine views (Blades, System, Manage, Original, Original's My Games, PWDS Orange, and the three startups) were pixel-identical. `classic.css` is byte-identical to the old stylesheet.
-
-**Not yet verified by hand:** the Collection style has been rendered and captured from the real launcher in CI on all three systems, and its keyboard flow was exercised in a browser preview with a stubbed IPC, but it has not been driven interactively in the real app. The manual run above used an earlier design. Rename, clear saves, remove, duplicate re-import, network launch, and a physical controller were checked only by automated tests.
+</details>
 
 ## Limitations
 
-- **Store detection is mostly tested against synthetic fixtures.** The parsers run in CI on all three OSes. Only Steam has been tried on a real install: on one Windows PC it found all 13 installed games, showed Steam's own art for all 13 (after `9be32d8`), and launched a Steam game through `steam://rungameid/`. Ubisoft Connect was installed there with no games, and none were reported. No Epic, EA, Microsoft Store, GOG, or Battle.net install, and no Ubisoft install with games, has been tried; the real registry reads and launch calls are not exercised in CI. EA detection is best effort (the EA app's own list is encrypted), Battle.net products outside a built-in table open Battle.net instead of the game, and Microsoft Store games without a `MicrosoftGame.config` are not found.
-- **Not a sandbox.** The player is an ordinary user-level process. Offline mode blocks network paths at the browser level (CSP plus proxy plus WebRTC policy). It does not stop a browser engine exploit, and the probe doesn't cover every possible network path, such as DNS prefetch.
-- WebView2 still defines `window.chrome.webview` in game pages. GameStrike registers nothing behind it, but the object exists.
-- In network mode, the runtime's own requests for the game's origin outside the custom protocol resolve to `localhost` and could reach a local server on port 443.
-- Controller support and network needs are shown as *not checked* for every game; GameStrike does not inspect games.
-- Generated box art is decoration (a scene picked from a word in the title, or from the game ID, with the title on it), not the game's own artwork.
-- The Collection style was checked only through CI captures on virtual machines and a browser preview. It has not been run by hand on real hardware, and its frame rate on integrated GPUs has not been measured; the automatic quality steps are untested there.
-- The frame and panels are HTML, SVG, and CSS 3D in front of the WebGL scene, not meshes inside it. They glow with SVG filters rather than the scene's bloom, and the 3D tubes can only show around the frame, never in front of it as they do in the reference concept.
-- See [Platforms](#platforms) for which operating systems are verified. No installer, code signing, auto-update, or app icon resource yet.
+<details>
+<summary><strong>Known limitations &amp; native Rust rewrite status</strong></summary>
+
+- **Store detection:** Parsers run in CI on Windows, Linux, and macOS against synthetic fixtures; only Steam (and an empty Ubisoft Connect install) has been exercised on a real Windows install so far. EA detection is best effort (its own catalog is encrypted), unknown Battle.net products open Battle.net directly, and Microsoft Store games without `MicrosoftGame.config` are skipped.
+- **Not an OS sandbox:** `gamestrike-player` is an ordinary user-level process (no AppContainer, bubblewrap, or App Sandbox). WebView2 still defines `window.chrome.webview` in game pages (with no host handler or objects registered). In network mode, runtime requests for the game's origin outside the custom protocol resolve to `localhost:443`.
+- **Platform caveats:** On Linux and macOS, WebRTC is disabled in both offline and network mode; macOS requires macOS 14+ for per-game `WKWebsiteDataStore` profiles (stored outside the library folder, so library "game data" size shows `0`). On Windows, WebView2 helper processes can briefly hold profile files after exit, so clearing saves or removing a game retries for up to 5 seconds.
+- **Native Rust rewrite in progress:** `gamestrike-desktop` (`eframe`/`egui-wgpu`) is an engineering slice on the path toward a fully native universal launcher; native Music device playback, soundboard/voice host routing, and full settings/controller parity remain in progress. See [docs/NATIVE_DESKTOP.md](docs/NATIVE_DESKTOP.md).
+
+</details>
 
 ## Credits and license
 
-GameStrike is published by [PWDS (ProWebDevSolutions)](https://prowebdevsolutions.com). The geometric GameStrike mark is original artwork for this project. The PWDS logos in `assets/branding` are the official PWDS assets and are not covered by any open-source license; the Collection: PWDS Orange style shows the PWDS logo in its emblem. The current Collection dashboard and archived earlier artwork are original recreations inspired by console dashboards; the Collection layout follows a concept by the project owner. They use no Microsoft logos, artwork, sounds, or fonts, and GameStrike is not affiliated with or endorsed by Microsoft; Xbox is a trademark of Microsoft Corporation. The colored A/B/X/Y glyphs follow the common controller color convention and are drawn in CSS.
+GameStrike is published by [PWDS (ProWebDevSolutions)](https://prowebdevsolutions.com). The geometric GameStrike mark and v2 PWDS Strike icon are original artwork for this project. The PWDS logos in `assets/branding` are official PWDS assets and are not covered by any open-source license. GameStrike uses no Microsoft, Valve, Epic, or console maker logos, artwork, sounds, or fonts, and is not affiliated with or endorsed by any store or platform holder; Xbox is a trademark of Microsoft Corporation.
 
-The launcher bundles [three.js](https://threejs.org) r170 (MIT) and the fonts [Nova Square](https://fonts.google.com/specimen/Nova+Square), [Rajdhani](https://fonts.google.com/specimen/Rajdhani), and [Share Tech Mono](https://fonts.google.com/specimen/Share+Tech+Mono) (SIL Open Font License 1.1); see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for versions and license files.
-
-Built with [Wry](https://github.com/tauri-apps/wry) and [Tao](https://github.com/tauri-apps/tao) (Apache-2.0/MIT), [webview2-com](https://github.com/wravery/webview2-rs) (MIT), [zip](https://github.com/zip-rs/zip2) (MIT), and [serde](https://serde.rs) (Apache-2.0/MIT). The README layout takes cues from [PhotoCraft](https://github.com/storytold/photocraft): a status callout, features kept separate from limitations, and command-first build steps. No code or assets were copied from it.
+The launcher bundles [three.js](https://threejs.org) r170 (MIT) and the fonts [Nova Square](https://fonts.google.com/specimen/Nova+Square), [Rajdhani](https://fonts.google.com/specimen/Rajdhani), and [Share Tech Mono](https://fonts.google.com/specimen/Share+Tech+Mono) (SIL Open Font License 1.1); see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for versions and license files. Built with [Wry](https://github.com/tauri-apps/wry) and [Tao](https://github.com/tauri-apps/tao) (Apache-2.0/MIT), [webview2-com](https://github.com/wravery/webview2-rs) (MIT), [zip](https://github.com/zip-rs/zip2) (MIT), and [serde](https://serde.rs) (Apache-2.0/MIT).
 
 No license file has been chosen for GameStrike's own code yet; until one is added, all rights are reserved by the author. Other [PWDS Strike apps](https://github.com/Gerbzz?tab=repositories&q=Strike) follow the same suite design.
