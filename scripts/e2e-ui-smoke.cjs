@@ -383,6 +383,7 @@ async function run() {
     await cdp.send("Page.enable");
     await cdp.send("Runtime.enable");
     await cdp.send("DOM.enable");
+    await cdp.send("Emulation.setFocusEmulationEnabled", { enabled: true });
     await cdp.send("Emulation.setDeviceMetricsOverride", { width: 1250, height: 800, deviceScaleFactor: 1, mobile: false });
 
     cdp.on("Runtime.consoleAPICalled", (p) => {
@@ -428,14 +429,21 @@ async function run() {
     assert.ok(cold.fonts.includes("JetBrains Mono"), `JetBrains Mono not loaded: ${cold.fonts}`);
     assert.ok(!/segoe ui/i.test(cold.uiFont), `unexpected Segoe UI fallback: ${cold.uiFont}`);
 
-    // Verify empty-state CTAs work
+    // Verify empty-state CTAs, disabled sort, hidden irrelevant prompts, and skip-link focus
     const emptyAddWorked = await cdp.evalJs(`
+      const sortDisabledEmpty = document.getElementById("toolbar-sort").disabled;
+      const sortPromptHidden = document.querySelector('.prompt[data-button="y"]').hidden;
+      document.querySelector(".skip-link").click();
+      const skipTargetEmpty = document.activeElement?.id || "";
       document.getElementById("empty-action").click();
       const open = !document.getElementById("add-dialog").hidden;
       document.getElementById("add-close").click();
       document.getElementById("empty-scan").click();
-      return { open, scanned: window.__e2eLog.some((m) => m.type === "refresh_stores") };
+      return { open, scanned: window.__e2eLog.some((m) => m.type === "refresh_stores"), sortDisabledEmpty, sortPromptHidden, skipTargetEmpty };
     `);
+    assert.equal(emptyAddWorked.sortDisabledEmpty, true, "#toolbar-sort must be disabled on empty library");
+    assert.equal(emptyAddWorked.sortPromptHidden, true, "S Sort prompt must be hidden on empty library");
+    assert.equal(emptyAddWorked.skipTargetEmpty, "empty-action", "skip-link must transfer focus to #empty-action when library is empty");
     assert.equal(emptyAddWorked.open, true);
     assert.equal(emptyAddWorked.scanned, true);
     console.log(`PASS [1/7] Cold boot & empty onboarding (${bootMs}ms, zero WebGL, 3 self-hosted variable fonts loaded)`);
@@ -587,6 +595,7 @@ async function run() {
       document.getElementById("open-stores").click();
       const steamToggle = document.querySelector('#stores-list [data-store="steam"]');
       steamToggle.click();
+      const steamToggleTextAfterOff = document.querySelector('#stores-list [data-store="steam"]').textContent;
       const storeToggled = window.__e2eLog.some((m) => m.type === "set_store_enabled" && m.store === "steam");
       document.getElementById("stores-close").click();
 
@@ -594,9 +603,37 @@ async function run() {
       const problemsOpen = !document.getElementById("problems-dialog").hidden;
       document.getElementById("problems-close").click();
 
+      // Open Detail sheet: verify modal backdrop covers header, .head is inert, Manage prompt is hidden,
+      // clicking Enter Select (.prompt[data-button="a"]) does NOT recurse/throw, and Saves sets active state!
       document.getElementById("insp-more").click();
       const detailOpen = document.body.dataset.view === "detail";
+      const detailRect = document.getElementById("detail").getBoundingClientRect();
+      const headInert = document.querySelector(".head").hasAttribute("inert");
+      const managePromptHiddenInDetail = document.querySelector('.prompt[data-button="menu"]').hidden;
+      const backPromptVisibleInDetail = !document.querySelector('.prompt[data-button="b"]').hidden;
+      // Focus #d-favorite, then focus+click bottom Enter Select prompt (exact mouse path!) —
+      // must activate #d-favorite cleanly without infinite recursion!
+      const favBtn = document.getElementById("d-favorite");
+      favBtn.focus();
+      const activeAfterFavFocus = document.activeElement?.id || "";
+      const favCountBefore = window.__e2eLog.filter((m) => m.type === "set_favorite").length;
+      const promptA = document.querySelector('.prompt[data-button="a"]');
+      promptA.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+      promptA.focus();
+      promptA.click();
+      const favCountAfter = window.__e2eLog.filter((m) => m.type === "set_favorite").length;
+      const recentTypes = window.__e2eLog.slice(-4).map((m) => m.type);
+      // Open Saves sub-view and verify #d-saves active state + #d-play de-emphasized
+      document.getElementById("d-saves").click();
+      const savesActiveCurrent = document.getElementById("d-saves").getAttribute("aria-current");
+      const playPrimaryInSaves = document.getElementById("d-play").classList.contains("primary");
+      document.getElementById("s-back").click();
       document.getElementById("d-close").click();
+      const headInertAfterClose = document.querySelector(".head").hasAttribute("inert");
+
+      // Test skip-link when populated -> lands inside #grid
+      document.querySelector(".skip-link").click();
+      const skipInGrid = document.getElementById("grid").contains(document.activeElement);
 
       // Custom program args + remove
       const customTile = [...document.querySelectorAll("#grid .tile")].find((t) => t.dataset.platform === "custom");
@@ -616,7 +653,11 @@ async function run() {
       return {
         removeOpenedForSteam, removeProgramSentForSteam, toastMsg, toastDismissed, hidSteam,
         networkDefaultFocus, undoVisible, resetVisible, shortcutsOpen, storeToggled,
-        problemsOpen, detailOpen, customRemoved, dropShown,
+        steamToggleTextAfterOff, problemsOpen, detailOpen, detailTop: detailRect.top,
+        headInert, headInertAfterClose, managePromptHiddenInDetail, backPromptVisibleInDetail,
+        promptAToggledFav: favCountAfter === favCountBefore + 1,
+        activeAfterFavFocus, recentTypes,
+        savesActiveCurrent, playPrimaryInSaves, skipInGrid, customRemoved, dropShown,
       };
     `);
     assert.equal(domain.removeOpenedForSteam, false, "Delete on Steam game must NOT open Remove dialog");
@@ -629,11 +670,21 @@ async function run() {
     assert.equal(domain.resetVisible, true);
     assert.equal(domain.shortcutsOpen, true);
     assert.equal(domain.storeToggled, true);
+    assert.ok(!/Off.*Disabled/i.test(domain.steamToggleTextAfterOff), `Store toggle had double-negative text: ${domain.steamToggleTextAfterOff}`);
     assert.equal(domain.problemsOpen, true);
     assert.equal(domain.detailOpen, true);
+    assert.equal(domain.detailTop, 0, "#detail modal backdrop must cover top header bar (inset top 0)");
+    assert.equal(domain.headInert, true, ".head must be inert while #detail modal is open");
+    assert.equal(domain.headInertAfterClose, false, ".head must restore interactivity after closing #detail");
+    assert.equal(domain.managePromptHiddenInDetail, true, "I Manage prompt must be hidden in Detail view");
+    assert.equal(domain.backPromptVisibleInDetail, true, "Esc Back prompt must be visible in Detail view");
+    assert.equal(domain.promptAToggledFav, true, `Clicking Enter Select prompt in Detail must activate tracked detail control without recursion: ${JSON.stringify({ activeAfterFavFocus: domain.activeAfterFavFocus, recentTypes: domain.recentTypes })}`);
+    assert.equal(domain.savesActiveCurrent, "page", "#d-saves must set aria-current=page when Saves sub-view is open");
+    assert.equal(domain.playPrimaryInSaves, false, "#d-play must de-emphasize from primary while Saves sub-view is active");
+    assert.equal(domain.skipInGrid, true, "skip-link must move focus into #grid when library is populated");
     assert.equal(domain.customRemoved, true);
     assert.equal(domain.dropShown, true);
-    console.log("PASS [4/7] Delete guard, Cover undo/reset, Network consent focus, Custom args/remove, Modals & Drag overlay");
+    console.log("PASS [4/7] Delete guard, Detail modal/prompt safety, Saves active state, Store toggles, Cover/Custom/Modals & Drag");
 
     // ---------- 5. Real Keyboard Tab Accessibility Sweep (zero Tab lockout!) ----------
     await cdp.evalJs("document.getElementById('search').focus();");
@@ -664,18 +715,27 @@ async function run() {
       const ariaHiddenPrompts = document.querySelector(".prompts")?.getAttribute("aria-hidden");
       const nonButtonPrompts = [...document.querySelectorAll(".prompt")].filter((n) => n.tagName !== "BUTTON").length;
       const rawGlyphs = [...document.querySelectorAll("button, .badge, .prompt")].filter((n) => /[★☆×≡▲▼]/.test(n.textContent || "")).length;
+      const tile = document.querySelector("#grid .tile");
+      const gridBeforeContent = tile ? getComputedStyle(tile, "::before").content : "none";
+      const hasMetaDot = Boolean(tile?.querySelector(".tile-meta .platform-dot"));
+      document.getElementById("view-list-btn").click();
+      const listBeforeContent = tile ? getComputedStyle(tile, "::before").content : "none";
+      document.getElementById("view-grid-btn").click();
       document.getElementById("toast").hidden = false;
       const toastStyle = getComputedStyle(document.getElementById("toast"));
       const toastBalancedBorder = toastStyle.borderLeftWidth === toastStyle.borderTopWidth;
       document.getElementById("toast").hidden = true;
-      return { kickers, ariaHiddenPrompts, nonButtonPrompts, rawGlyphs, toastBalancedBorder };
+      return { kickers, ariaHiddenPrompts, nonButtonPrompts, rawGlyphs, gridBeforeContent, listBeforeContent, hasMetaDot, toastBalancedBorder };
     `);
     assert.equal(craft.kickers, 0, "banned .kicker eyebrows found");
     assert.equal(craft.ariaHiddenPrompts, null, ".prompts must not be aria-hidden");
     assert.equal(craft.nonButtonPrompts, 0, "every .prompt must be a semantic <button>");
     assert.equal(craft.rawGlyphs, 0, "raw Unicode icon glyphs found in UI controls");
+    assert.equal(craft.gridBeforeContent, "none", "banned .tile::before one-sided bar found in Grid view");
+    assert.equal(craft.listBeforeContent, "none", "banned .tile::before one-sided bar found in List view");
+    assert.equal(craft.hasMetaDot, true, ".tile-meta must include platform dot indicator");
     assert.equal(craft.toastBalancedBorder, true, ".toast must not have a one-sided left border bar");
-    console.log("PASS [6/7] Craft Floor live DOM & style audit (0 kickers, 0 Unicode icons, semantic prompts, balanced toast)");
+    console.log("PASS [6/7] Craft Floor live DOM & style audit (0 kickers, 0 Unicode icons, 0 tile side-bars, semantic prompts, balanced toast)");
 
     // ---------- 7. Responsive Layout Geometry Gate: 880x620 (Min), 1250x800, 1672x941 ----------
     for (const [w, h] of [[880, 620], [1250, 800], [1672, 941]]) {
@@ -690,6 +750,7 @@ async function run() {
         const promptLabelWidths = visiblePrompts.map((p) => p.querySelector(".prompt-label")?.getBoundingClientRect().width || 0);
         let drawerOpened = false;
         let drawerClosedByEsc = false;
+        let detailBackVisibleAtNarrow = true;
         if (window.innerWidth <= 1120) {
           document.getElementById("toggle-inspector").click();
           await new Promise((r) => requestAnimationFrame(r));
@@ -697,6 +758,12 @@ async function run() {
           document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
           await new Promise((r) => requestAnimationFrame(r));
           drawerClosedByEsc = !document.body.classList.contains("inspector-drawer-open");
+          document.getElementById("insp-more").click();
+          await new Promise((r) => requestAnimationFrame(r));
+          const backBtn = document.querySelector('.prompt[data-button="b"]');
+          detailBackVisibleAtNarrow = !backBtn.hidden && getComputedStyle(backBtn).display !== "none" && backBtn.getBoundingClientRect().width > 30;
+          document.getElementById("d-close").click();
+          await new Promise((r) => requestAnimationFrame(r));
         }
         return {
           overflowX: document.documentElement.scrollWidth > window.innerWidth,
@@ -712,6 +779,7 @@ async function run() {
           minPromptLabelW: Math.min(...promptLabelWidths),
           drawerOpened,
           drawerClosedByEsc,
+          detailBackVisibleAtNarrow,
         };
       `);
       assert.equal(geom.overflowX, false, `[${w}x${h}] horizontal overflow detected`);
@@ -725,6 +793,7 @@ async function run() {
       if (w <= 1120) {
         assert.equal(geom.drawerOpened, true, `[${w}x${h}] narrow viewport inspector drawer failed to open`);
         assert.equal(geom.drawerClosedByEsc, true, `[${w}x${h}] narrow viewport inspector drawer failed to close on Escape`);
+        assert.equal(geom.detailBackVisibleAtNarrow, true, `[${w}x${h}] Esc Back prompt must stay visible in narrow Detail view`);
       }
     }
     console.log("PASS [7/7] Responsive layout geometry verified at 880x620, 1250x800, and 1672x941");

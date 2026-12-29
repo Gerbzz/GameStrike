@@ -13,7 +13,7 @@
   <script src="/app.js" defer></script>
 </head>
 <body data-view="library" data-zone="grid" data-variant="orange" data-input="keyboard" data-layout="grid" data-theme="dark">
-  <a class="skip-link" href="#grid">Skip to game library</a>
+  <a class="skip-link" href="#library">Skip to game library</a>
 
   <!-- Branded studio splash (used only when --capture-view boot is explicitly requested) -->
   <div id="boot" class="boot" hidden aria-hidden="true">
@@ -138,7 +138,7 @@
 
         <div id="left-splitter" class="splitter" role="separator" aria-orientation="vertical" aria-label="Resize navigation panel" tabindex="0"></div>
 
-        <main id="library" class="library" aria-labelledby="view-title">
+        <main id="library" class="library" tabindex="-1" aria-labelledby="view-title">
           <div id="workspace-banners" class="banners">
             <div id="synthetic" class="banner synthetic-banner" role="status" hidden>
               <span class="synthetic-pill">Synthetic test library</span>
@@ -325,7 +325,7 @@
         </div>
         <div class="prompts" role="toolbar" aria-label="Quick actions">
           <button type="button" class="prompt" data-button="a"><span class="ring a" aria-hidden="true">A</span><kbd class="key" id="key-a">Enter</kbd><span class="prompt-label" id="label-a">Launch</span></button>
-          <button type="button" class="prompt prompt-secondary" data-button="b"><span class="ring b" aria-hidden="true">B</span><kbd class="key" id="key-b">Esc</kbd><span class="prompt-label" id="label-b">Back</span></button>
+          <button type="button" class="prompt prompt-back" data-button="b"><span class="ring b" aria-hidden="true">B</span><kbd class="key" id="key-b">Esc</kbd><span class="prompt-label" id="label-b">Back</span></button>
           <button type="button" class="prompt prompt-secondary" data-button="x"><span class="ring x" aria-hidden="true">X</span><kbd class="key" id="key-x">F6</kbd><span class="prompt-label" id="label-x">Panes</span></button>
           <button type="button" class="prompt" data-button="y"><span class="ring y" aria-hidden="true">Y</span><kbd class="key" id="key-y">S</kbd><span class="prompt-label" id="label-y">Sort</span></button>
           <button type="button" class="prompt" data-button="menu"><span class="ring menu" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M3 4.5h10M3 8h10M3 11.5h10"/></svg></span><kbd class="key" id="key-menu">I</kbd><span class="prompt-label" id="label-menu">Manage</span></button>
@@ -404,14 +404,34 @@
   <div id="settings-dialog" class="dialog-backdrop" hidden>
     <section class="dialog panel" role="dialog" aria-modal="true" aria-labelledby="settings-title">
       <h2 id="settings-title">Preferences</h2>
-      <div class="dialog-actions stacked">
-        <button id="settings-theme" class="slab" type="button">Appearance: Dark Studio</button>
-        <button id="settings-sound" class="slab" type="button" aria-pressed="true">Interface sounds: On</button>
-        <button id="settings-stores" class="slab" type="button">Configure store scanners…</button>
-        <button id="settings-shortcuts" class="slab" type="button">Keyboard &amp; gamepad shortcuts…</button>
-        <button id="settings-problems" class="slab" type="button" hidden></button>
-        <button id="settings-about" class="slab" type="button">About GameStrike</button>
-        <button id="settings-close" class="slab ghost" type="button">Close</button>
+      <div class="dialog-actions stacked settings-list">
+        <button id="settings-theme" class="slab setting-row" type="button">
+          <span class="setting-label">Appearance</span>
+          <span id="settings-theme-value" class="setting-value">Dark Studio</span>
+        </button>
+        <button id="settings-sound" class="slab setting-row" type="button" aria-pressed="true">
+          <span class="setting-label">Interface sounds</span>
+          <span id="settings-sound-value" class="toggle-pill is-on">On</span>
+        </button>
+        <button id="settings-stores" class="slab setting-row" type="button">
+          <span class="setting-label">Store scanners</span>
+          <svg class="setting-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
+        </button>
+        <button id="settings-shortcuts" class="slab setting-row" type="button">
+          <span class="setting-label">Keyboard &amp; gamepad shortcuts</span>
+          <svg class="setting-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
+        </button>
+        <button id="settings-problems" class="slab setting-row" type="button" hidden>
+          <span id="settings-problems-label" class="setting-label">Inspect unreadable folders</span>
+          <svg class="setting-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
+        </button>
+        <button id="settings-about" class="slab setting-row" type="button">
+          <span class="setting-label">About GameStrike</span>
+          <svg class="setting-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
+        </button>
+      </div>
+      <div class="dialog-actions">
+        <button id="settings-close" class="slab primary" type="button">Done</button>
       </div>
     </section>
   </div>
@@ -444,14 +464,24 @@
             <div><dt><kbd>Delete</kbd></dt><dd>Remove HTML or custom</dd></div>
           </dl>
         </div>
-        <div class="shortcut-group shortcut-group-wide">
+        <div class="shortcut-group shortcut-group-bottom">
           <h3>Library &amp; audio</h3>
-          <dl class="shortcut-list shortcut-list-two-col">
+          <dl class="shortcut-list">
             <div><dt><kbd>Ctrl+O</kbd></dt><dd>Add game or program</dd></div>
             <div><dt><kbd>R</kbd></dt><dd>Rescan PC stores</dd></div>
             <div><dt><kbd>M</kbd></dt><dd>Toggle UI sounds</dd></div>
             <div><dt><kbd>?</kbd></dt><dd>Shortcut reference</dd></div>
             <div><dt><kbd>Esc</kbd></dt><dd>Close or clear search</dd></div>
+          </dl>
+        </div>
+        <div class="shortcut-group shortcut-group-bottom">
+          <h3>Gamepad (standard)</h3>
+          <dl class="shortcut-list">
+            <div><dt><kbd>A</kbd></dt><dd>Launch or select</dd></div>
+            <div><dt><kbd>B</kbd></dt><dd>Back or close</dd></div>
+            <div><dt><kbd>X</kbd></dt><dd>Switch panes / Network</dd></div>
+            <div><dt><kbd>Y</kbd></dt><dd>Cycle sort / Favorite</dd></div>
+            <div><dt><kbd>Menu</kbd></dt><dd>Open full game sheet</dd></div>
           </dl>
         </div>
       </div>

@@ -12,16 +12,17 @@ use eframe::egui::{
 
 pub(super) const CANVAS: Color32 = Color32::from_rgb(17, 19, 24);
 pub(super) const PANEL: Color32 = Color32::from_rgb(24, 27, 34);
-pub(super) const SURFACE: Color32 = Color32::from_rgb(33, 38, 50);
+pub(super) const SURFACE: Color32 = Color32::from_rgb(36, 42, 56);
 pub(super) const INSET: Color32 = Color32::from_rgb(20, 23, 31);
 pub(super) const BORDER: Color32 = Color32::from_rgb(38, 44, 57);
-pub(super) const BORDER_STRONG: Color32 = Color32::from_rgb(54, 62, 80);
+pub(super) const BORDER_STRONG: Color32 = Color32::from_rgb(66, 76, 99);
 pub(super) const AMBER: Color32 = Color32::from_rgb(249, 115, 22);
 pub(super) const AMBER_DEEP: Color32 = Color32::from_rgb(234, 88, 12);
 pub(super) const AMBER_BORDER: Color32 = Color32::from_rgb(148, 78, 28);
 pub(super) const LIGHT: Color32 = Color32::from_rgb(251, 146, 60);
 pub(super) const TEXT: Color32 = Color32::from_rgb(243, 245, 248);
-pub(super) const MUTED: Color32 = Color32::from_rgb(158, 168, 190);
+pub(super) const MUTED: Color32 = Color32::from_rgb(163, 174, 196);
+pub(super) const DISABLED_TEXT: Color32 = Color32::from_rgb(138, 148, 168);
 
 pub(super) fn faded(p: &Painter, opacity: f32) -> Painter {
     let mut painter = p.clone();
@@ -181,7 +182,7 @@ pub(super) fn slab(p: &Painter, rect: Rect, cut: f32, selected: bool, focus: boo
 
 pub(super) fn slab_disabled(p: &Painter, rect: Rect, cut: f32, selected: bool, focus: bool) {
     let points = chamfer(rect, [cut * 0.45, cut * 0.45, cut * 0.45, cut * 0.45]);
-    let fill = if selected { SURFACE } else { INSET };
+    let fill = if selected { INSET } else { CANVAS };
     let border = if focus {
         AMBER
     } else if selected {
@@ -198,62 +199,67 @@ pub(super) fn frame(p: &Painter, g: &Geometry, pose: BootPose) {
         return;
     }
     let u = g.scale;
-    let f = g.frame;
-    let c = 18.0 * u;
-    let top = g.header.top() + g.header.height() * 0.15;
-    let outer = chamfer(Rect::from_min_max(pos2(f.left(), top), f.max), [c, c, c, c]);
-    let zoom = 0.92 + 0.08 * pose.frame;
     let p = p.with_clip_rect(g.viewport);
-    let assembled: Vec<_> = outer
-        .iter()
-        .map(|v| f.center() + (*v - f.center()) * zoom)
-        .collect();
-    plate(&p, &assembled, 3.0 * u, PANEL, false);
+    let alpha = pose.frame.clamp(0.0, 1.0);
+    let pf = faded(&p, alpha);
+    // Clean single-layer Dark Studio workspace surfaces (no nested cockpit borders).
+    pf.rect_filled(g.viewport, 0.0, CANVAS);
     if pose.frame < 0.45 {
         return;
     }
-    let side = g.sidebar.expand2(vec2(8.0, 10.0) * u);
-    polygon(&p, &chamfer(side, [10.0 * u; 4]), PANEL, INSET);
-    p.add(Shape::closed_line(
-        chamfer(side, [10.0 * u; 4]),
-        Stroke::new(1.0, BORDER),
-    ));
-    let well = g.library.expand(5.0 * u);
-    polygon(&p, &chamfer(well, [10.0 * u; 4]), CANVAS, CANVAS);
-    p.add(Shape::closed_line(
-        chamfer(well, [10.0 * u; 4]),
-        Stroke::new(1.0, BORDER),
-    ));
-    let header_bar = Rect::from_min_max(
-        pos2(g.emblem.right() + 10.0 * u, g.header.top() - 4.0 * u),
-        pos2(f.right() - 26.0 * u, g.header.bottom() + 4.0 * u),
+    let header_bottom = g.header.bottom() + 8.0 * u;
+    let footer_top = g.bottom.top() - 4.0 * u;
+    let sidebar_right = g.sidebar.right() + 12.0 * u;
+    // Left navigation rail surface
+    pf.rect_filled(
+        Rect::from_min_max(
+            pos2(g.viewport.left(), header_bottom),
+            pos2(sidebar_right, footer_top),
+        ),
+        0.0,
+        PANEL,
     );
-    if header_bar.is_positive() {
-        polygon(&p, &chamfer(header_bar, [8.0 * u; 4]), INSET, INSET);
-        p.add(Shape::closed_line(
-            chamfer(header_bar, [8.0 * u; 4]),
-            Stroke::new(1.0, BORDER),
-        ));
-        p.line_segment(
-            [
-                pos2(header_bar.left() + 10.0 * u, header_bar.bottom()),
-                pos2(header_bar.left() + 110.0 * u, header_bar.bottom()),
-            ],
-            Stroke::new((2.0 * u).max(1.5), AMBER),
-        );
-    }
-    let b = g.bottom;
-    let footer_bar = Rect::from_min_max(
-        pos2(b.left() - 16.0 * u, b.top() + 2.0 * u),
-        pos2(b.right() + 8.0 * u, b.bottom() - 2.0 * u),
+    // Top command bar surface
+    pf.rect_filled(
+        Rect::from_min_max(g.viewport.min, pos2(g.viewport.right(), header_bottom)),
+        0.0,
+        INSET,
     );
-    if footer_bar.is_positive() {
-        polygon(&p, &chamfer(footer_bar, [8.0 * u; 4]), INSET, INSET);
-        p.add(Shape::closed_line(
-            chamfer(footer_bar, [8.0 * u; 4]),
-            Stroke::new(1.0, BORDER),
-        ));
-    }
+    // Bottom status & actions bar surface
+    pf.rect_filled(
+        Rect::from_min_max(pos2(g.viewport.left(), footer_top), g.viewport.max),
+        0.0,
+        INSET,
+    );
+    // Crisp 1px structural dividers
+    pf.line_segment(
+        [
+            pos2(g.viewport.left(), header_bottom),
+            pos2(g.viewport.right(), header_bottom),
+        ],
+        Stroke::new(1.0, BORDER),
+    );
+    pf.line_segment(
+        [
+            pos2(g.emblem.right() + 10.0 * u, header_bottom),
+            pos2(g.emblem.right() + 116.0 * u, header_bottom),
+        ],
+        Stroke::new((2.0 * u).max(1.5), AMBER),
+    );
+    pf.line_segment(
+        [
+            pos2(sidebar_right, header_bottom),
+            pos2(sidebar_right, footer_top),
+        ],
+        Stroke::new(1.0, BORDER),
+    );
+    pf.line_segment(
+        [
+            pos2(g.viewport.left(), footer_top),
+            pos2(g.viewport.right(), footer_top),
+        ],
+        Stroke::new(1.0, BORDER),
+    );
 }
 
 pub(super) fn emblem(p: &Painter, g: &Geometry, pose: BootPose, logo: TextureId) {
@@ -268,9 +274,14 @@ pub(super) fn emblem(p: &Painter, g: &Geometry, pose: BootPose, logo: TextureId)
     let at = start + (seat - start) * pose.fly;
     let start_r = g.viewport.height().min(g.viewport.width()) * 0.13;
     let radius = (start_r + (g.emblem.width() * 0.42 - start_r) * pose.fly) * pose.emblem;
-    let housing = Rect::from_center_size(at, vec2(radius * 2.1, radius * 1.65));
-    let pts = chamfer(housing, [radius * 0.28; 4]);
-    plate(p, &pts, (2.5 * g.scale).max(1.0), SURFACE, true);
+    let housing = Rect::from_center_size(at, vec2(radius * 2.0, radius * 1.48));
+    p.rect_filled(housing, (8.0 * g.scale).max(4.0), SURFACE);
+    p.rect_stroke(
+        housing,
+        (8.0 * g.scale).max(4.0),
+        Stroke::new(1.0, BORDER_STRONG),
+        egui::StrokeKind::Inside,
+    );
     image(
         p,
         Rect::from_center_size(at, vec2(radius * 1.45, radius * 0.625)),

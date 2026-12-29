@@ -334,11 +334,11 @@ fn music_context_selection_is_retained_and_loading_is_explicit_not_autoplay() {
     assert_eq!(h.games.filter, GameFilter::Provider(Store::Steam));
     h.section = 1;
     h.draw(&s, vec![], true);
-    let commands = h.click(&s, Id::new("pwds.music.sidebar.load"), true);
+    let commands = h.click(&s, Id::new("pwds.music.load"), true);
     assert!(
         matches!(commands.as_slice(),[AppCommand::Music(MusicCommand::LoadPlaylist(id))] if *id==Uuid::from_u128(30))
     );
-    let commands = h.click(&s, Id::new("pwds.music.sidebar.import"), true);
+    let commands = h.click(&s, Id::new("pwds.music.add"), true);
     assert!(matches!(
         commands.as_slice(),
         [AppCommand::ChooseMusicFiles]
@@ -376,10 +376,7 @@ fn deleted_playlist_cannot_load_a_stale_selection() {
     );
     s.music.playlists.clear();
     h.draw(&s, vec![], true);
-    assert!(
-        h.click(&s, Id::new("pwds.music.sidebar.load"), true)
-            .is_empty()
-    );
+    assert!(h.click(&s, Id::new("pwds.music.load"), true).is_empty());
 }
 
 #[test]
@@ -407,7 +404,7 @@ fn music_context_host_actions_are_disabled_when_storage_is_unavailable_or_boot_i
         s.music.available = available;
         let enabled = !available;
         h.draw(&s, vec![], enabled);
-        for id in ["pwds.music.sidebar.import", "pwds.music.sidebar.load"] {
+        for id in ["pwds.music.add", "pwds.music.load"] {
             assert!(h.click(&s, Id::new(id), enabled).is_empty());
         }
     }

@@ -35,9 +35,28 @@ pub fn configure_context(ctx: &egui::Context) {
 
 fn configure_visuals(ctx: &egui::Context) {
     let mut visuals = egui::Visuals::dark();
-    visuals.selection.bg_fill = AMBER;
-    visuals.selection.stroke = Stroke::new(1.0, LIGHT);
+    visuals.panel_fill = paint::PANEL;
+    visuals.window_fill = paint::PANEL;
+    visuals.extreme_bg_color = paint::INSET;
+    visuals.faint_bg_color = paint::SURFACE;
+    visuals.weak_text_alpha = 0.82;
     visuals.override_text_color = Some(TEXT);
+    visuals.selection.bg_fill = AMBER;
+    visuals.selection.stroke = Stroke::new(1.0, Color32::from_rgb(22, 6, 0));
+    visuals.widgets.noninteractive.bg_fill = paint::INSET;
+    visuals.widgets.noninteractive.weak_bg_fill = paint::INSET;
+    visuals.widgets.noninteractive.bg_stroke = Stroke::new(1.0, paint::BORDER);
+    visuals.widgets.noninteractive.fg_stroke = Stroke::new(1.0, MUTED);
+    visuals.widgets.inactive.bg_fill = paint::INSET;
+    visuals.widgets.inactive.weak_bg_fill = paint::INSET;
+    visuals.widgets.inactive.bg_stroke = Stroke::new(1.0, paint::BORDER_STRONG);
+    visuals.widgets.inactive.fg_stroke = Stroke::new(1.0, TEXT);
+    visuals.widgets.hovered.bg_fill = paint::SURFACE;
+    visuals.widgets.hovered.bg_stroke = Stroke::new(1.0, LIGHT);
+    visuals.widgets.hovered.fg_stroke = Stroke::new(1.0, TEXT);
+    visuals.widgets.active.bg_fill = paint::SURFACE;
+    visuals.widgets.active.bg_stroke = Stroke::new(1.25, AMBER);
+    visuals.widgets.active.fg_stroke = Stroke::new(1.0, TEXT);
     ctx.set_theme(egui::Theme::Dark);
     ctx.set_visuals(visuals);
 }
@@ -741,7 +760,7 @@ impl NativeView {
             text.text(
                 help.left_bottom(),
                 Align2::LEFT_BOTTOM,
-                format!("QUEUE MANAGEMENT  /  {}", self.music.playback_status()),
+                "LOCAL QUEUE & SAVED PLAYLISTS  /  WAV, MP3, FLAC",
                 FontId::monospace((13.0 * g.scale).max(9.0)),
                 MUTED,
             );
@@ -802,7 +821,7 @@ impl NativeView {
             "LAUNCH",
             ControlState {
                 enabled: can_launch,
-                selected: false,
+                selected: can_launch,
             },
             7.0 * g.scale,
         );
@@ -951,7 +970,7 @@ fn control(
         );
     let width = 2.0 * (center.x - label_rect.left()).min(label_rect.right() - center.x);
     let color = if !enabled {
-        MUTED
+        paint::DISABLED_TEXT
     } else if selected {
         Color32::from_rgb(22, 6, 0)
     } else {

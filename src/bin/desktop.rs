@@ -366,8 +366,8 @@ impl eframe::App for DesktopApp {
                     && self.service.snapshot().music.available
                     && let Some(paths) = rfd::FileDialog::new()
                         .add_filter(
-                            "Local music files",
-                            &["wav", "mp3", "flac", "ogg", "m4a", "aac"],
+                            "Local music files (WAV, MP3, FLAC)",
+                            &["wav", "mp3", "flac"],
                         )
                         .pick_files()
                     && let Err(error) = self

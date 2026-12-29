@@ -311,7 +311,7 @@ jobs:
             lock_differs_from_checkout = ($env:LOCK_CHANGED -ceq 'true')
             validation_scope = 'hosted engineering validation; owned synthetic library and audio contracts'
             music_host_validation_scope = 'feature-enabled build and Clippy; owned decoder fixtures and fake output driver; no device access'
-            native_release_features = 'native-music-host (includes native-ui); product playback backend remains unavailable'
+            native_release_features = 'native-music-host (includes native-ui); wired to Windows CPAL output host in non-synthetic mode'
             acceptance_gate = 'Review and commit any dependency/formatting proposals; rerun the new head. Human native pixel/motion review remains required.'
           } | ConvertTo-Json | Set-Content -LiteralPath ci-native-evidence/source.json -Encoding utf8
           rustc --version | Tee-Object -FilePath ci-native-evidence/logs/toolchain.log

@@ -28,6 +28,7 @@
   const state = {
     loaded: false,
     booted: true,
+    synthetic: false,
     games: [],
     problems: [],
     running: null,
@@ -381,7 +382,7 @@
 
   function syncToolbar() {
     if ($("toolbar-sort-label")) $("toolbar-sort-label").textContent = label(SORTS, state.sort);
-    if ($("toolbar-sort")) $("toolbar-sort").disabled = state.filter === "recent";
+    if ($("toolbar-sort")) $("toolbar-sort").disabled = state.filter === "recent" || state.visible.length <= 1;
     if ($("toolbar-scan")) {
       $("toolbar-scan").classList.toggle("scanning", state.scanning);
       $("toolbar-scan").disabled = state.scanning;
@@ -491,14 +492,21 @@
     titleNode.textContent = game.title;
     const metaNode = document.createElement("span");
     metaNode.className = "tile-meta";
+    const metaDot = document.createElement("span");
+    metaDot.className = "platform-dot";
+    metaDot.dataset.platform = platformKey(game);
+    metaDot.setAttribute("aria-hidden", "true");
+    const metaText = document.createElement("span");
+    metaText.className = "tile-meta-text";
     const healthy = isStore(game) ? game.installed !== false : game.files_ok !== false;
     if (game.id === state.running || !healthy || typeof kickerFor !== "function") {
-      metaNode.textContent = statusFor(game);
+      metaText.textContent = statusFor(game);
     } else {
       const originLabel = kickerFor(game);
       const activityLabel = game.play_count ? `${game.play_count} ${game.play_count === 1 ? "play" : "plays"}` : (isStore(game) ? "Installed" : "Offline");
-      metaNode.textContent = `${originLabel} · ${activityLabel}`;
+      metaText.textContent = `${originLabel} · ${activityLabel}`;
     }
+    metaNode.append(metaDot, metaText);
     body.append(titleNode, metaNode);
     node.append(art, badges, body);
     node.setAttribute("aria-label", `${game.title}. ${statusFor(game)}.${game.favorite ? " Favorite." : ""}`);
@@ -596,6 +604,18 @@
     });
   }
 
+  function displayPath(raw) {
+    if (!raw) return "";
+    if (!state.synthetic) return raw;
+    const normalized = String(raw).replace(/\\/g, "/");
+    const marker = "/store-fixtures/";
+    const idx = normalized.toLowerCase().indexOf(marker);
+    if (idx >= 0) {
+      return `SyntheticCatalog\\${normalized.slice(idx + marker.length).replace(/\//g, "\\")}`;
+    }
+    return raw;
+  }
+
   // Live right-hand studio inspector synchronization.
   let inspectorGameKey = "";
   function updateInspector() {
@@ -681,7 +701,7 @@
       ["Launch", game.launch_kind === "uri" ? `${core.storeName(game.store)} launcher` : "Direct executable"],
       ["Plays", String(game.play_count || 0)],
       ["Last played", core.formatWhen(game.last_played)],
-      ...(game.install_path ? [["Install folder", game.install_path, "path"]] : []),
+      ...(game.install_path ? [["Install folder", displayPath(game.install_path), "path"]] : []),
     ] : [
       ["Format", kindLabel(game)],
       ["Source", core.cleanSource(game.source) || "Local import"],
@@ -729,33 +749,42 @@
   }
 
   function updatePrompts() {
-    const set = (button, text, key, on = true) => {
+    const set = (button, text, key, on = true, visible = true) => {
       const btn = document.querySelector(`.prompt[data-button="${button}"]`);
       if (!btn) return;
       $(`label-${button}`).textContent = text;
       if (key) $(`key-${button}`).textContent = key;
-      btn.disabled = !on;
+      btn.hidden = !visible;
+      btn.disabled = !on || !visible;
     };
     const game = focusedGame();
+    const canSort = state.filter !== "recent" && state.visible.length > 1;
     if (state.detailId) {
-      set("a", "Select", "Enter", true);
-      set("b", "Back", "Esc", true);
-      if (isStore(game)) set("x", "Folder", "O", Boolean(game?.install_path));
-      else set("x", "Network", "N", !state.running);
-      set("y", "Favorite", "F", Boolean(game));
-      set("menu", "Manage", "I", false);
+      set("a", "Select", "Enter", true, true);
+      set("b", "Back", "Esc", true, true);
+      if (isStore(game)) set("x", "Folder", "O", Boolean(game?.install_path), true);
+      else set("x", "Network", "N", !state.running, true);
+      set("y", "Favorite", "F", Boolean(game), true);
+      set("menu", "Manage", "I", false, false);
     } else if (state.zone === "sidebar") {
-      set("a", "Select", "Enter", true);
-      set("b", "Back", "Esc", true);
-      set("x", "Games", "F6", state.visible.length > 0);
-      set("y", "Sort", "S", state.filter !== "recent");
-      set("menu", "Manage", "I", Boolean(game));
+      set("a", "Select", "Enter", true, true);
+      set("b", "Back", "Esc", true, true);
+      set("x", "Games", "F6", state.visible.length > 0, state.visible.length > 0);
+      set("y", "Sort", "S", canSort, state.visible.length > 1);
+      set("menu", "Manage", "I", Boolean(game), Boolean(game));
+    } else if (!state.visible.length) {
+      const canBack = Boolean(state.query) || state.filter !== "all";
+      set("a", "Launch", "Enter", false, false);
+      set("b", "Back", "Esc", canBack, canBack);
+      set("x", "Filters", "F6", state.games.length > 0, state.games.length > 0);
+      set("y", "Sort", "S", false, false);
+      set("menu", "Manage", "I", false, false);
     } else {
-      set("a", "Launch", "Enter", Boolean(game) && (isStore(game) ? game.installed : game.files_ok));
-      set("b", "Back", "Esc", Boolean(state.query) || state.filter !== "all");
-      set("x", "Filters", "F6", true);
-      set("y", "Sort", "S", state.filter !== "recent");
-      set("menu", "Manage", "I", Boolean(game));
+      set("a", "Launch", "Enter", Boolean(game) && (isStore(game) ? game.installed : game.files_ok), true);
+      set("b", "Back", "Esc", Boolean(state.query) || state.filter !== "all", true);
+      set("x", "Filters", "F6", true, true);
+      set("y", "Sort", "S", canSort, true);
+      set("menu", "Manage", "I", Boolean(game), true);
     }
   }
 
@@ -881,7 +910,9 @@
     if (!items.length) return;
     const index = items.indexOf(document.activeElement);
     const step = direction === "left" || direction === "up" ? -1 : 1;
-    items[(index + step + items.length) % items.length].focus();
+    const next = items[(index + step + items.length) % items.length];
+    if (container === el.detail) lastDetailFocus = next;
+    next.focus();
     sound.play("move");
   }
 
@@ -915,20 +946,43 @@
 
   // ---------- detail ----------
   let detailReturnFocus = null;
+  let lastDetailFocus = null;
+  const headEl = document.querySelector(".head");
+  const workspaceEl = document.querySelector(".workspace");
+  el.detail.addEventListener("focusin", (event) => {
+    const target = event.target;
+    if (target && el.detail.contains(target) && target.matches("button:not(:disabled), [tabindex]")) {
+      lastDetailFocus = target;
+    }
+  });
+  el.detail.addEventListener("focusout", (event) => {
+    const target = event.target;
+    if (target && el.detail.contains(target) && target.matches("button:not(:disabled), [tabindex]")) {
+      lastDetailFocus = target;
+    }
+  });
   function openDetail() {
     const game = state.visible[state.gridIndex] || null;
     if (!game) return;
     detailReturnFocus = document.activeElement;
+    if (isNarrow() && state.drawerOpen) {
+      state.drawerOpen = false;
+      syncInspectorState();
+    }
     state.detailId = game.id;
     state.saves = false;
     renderDetail();
     const card = document.querySelector(".cradle-card");
     if (card) card.replaceChildren(coverNode(game, 352, 472));
+    headEl?.setAttribute("inert", "");
+    workspaceEl?.setAttribute("inert", "");
     el.detail.removeAttribute("inert");
     el.detail.setAttribute("aria-hidden", "false");
     setView("detail");
     sound.play("open");
-    $("d-play").focus({ preventScroll: true });
+    const first = $("d-play").disabled ? $("d-close") : $("d-play");
+    lastDetailFocus = first;
+    first.focus({ preventScroll: true });
     updateNow();
     updatePrompts();
   }
@@ -937,10 +991,13 @@
     if (!state.detailId) return;
     state.detailId = null;
     state.saves = false;
+    lastDetailFocus = null;
     $("saves").hidden = true;
     $("info").hidden = false;
     el.detail.setAttribute("inert", "");
     el.detail.setAttribute("aria-hidden", "true");
+    headEl?.removeAttribute("inert");
+    workspaceEl?.removeAttribute("inert");
     if (!state.dialog) setView("library");
     if (!silent) sound.play("back");
     renderGrid();
@@ -961,7 +1018,9 @@
     $("info").hidden = on;
     sound.play(on ? "open" : "back");
     renderDetail();
-    (on ? ($("s-clear").disabled ? $("s-remove") : $("s-clear")) : $("d-saves")).focus({ preventScroll: true });
+    const target = on ? ($("s-clear").disabled ? $("s-remove") : $("s-clear")) : $("d-saves");
+    lastDetailFocus = target;
+    target.focus({ preventScroll: true });
   }
 
   function renderDetail() {
@@ -978,10 +1037,10 @@
     for (const id of ["d-args", "d-workdir", "d-remove-program"]) $(id).hidden = !custom;
     $("detail-facts").replaceChildren(...facts(storeGame ? [
       ["Platform", core.storeName(game.store)],
-      [custom ? "Program folder" : "Install folder", game.install_path || "Not found", game.install_path ? "path" : ""],
+      [custom ? "Program folder" : "Install folder", game.install_path ? displayPath(game.install_path) : "Not found", game.install_path ? "path" : ""],
       ["Plays", String(game.play_count || 0)],
       ["Last played", core.formatWhen(game.last_played)],
-      ...(custom ? [["Arguments", (game.args || []).join(" ") || "None", game.args?.length ? "path" : ""], ["Working folder", game.working_dir || "The program's folder", game.working_dir ? "path" : ""]] : [["Starts with", game.launch_kind === "uri" ? `${core.storeName(game.store)} launcher` : "Direct executable"]]),
+      ...(custom ? [["Arguments", (game.args || []).join(" ") || "None", game.args?.length ? "path" : ""], ["Working folder", game.working_dir ? displayPath(game.working_dir) : "The program's folder", game.working_dir ? "path" : ""]] : [["Starts with", game.launch_kind === "uri" ? `${core.storeName(game.store)} launcher` : "Direct executable"]]),
       ["Discovered", game.added_at ? core.formatWhen(game.added_at) : "Earlier"],
     ] : [
       ["Source", core.cleanSource(game.source) || "Local import"],
@@ -1002,12 +1061,15 @@
       : `Artwork: ${coverText}. Plays offline by default with its own local save folder.`;
     const busy = Boolean(state.running) || state.launching;
     $("d-play").textContent = launchLabel(game);
+    $("d-play").classList.toggle("primary", !state.saves);
     $("d-play").disabled = storeGame ? !game.installed : busy || !game.files_ok;
     $("d-network").disabled = busy || !game.files_ok;
     $("d-folder").disabled = !game.install_path;
     $("d-hide").textContent = game.hidden ? "Show in library" : "Hide game";
     $("d-favorite").setAttribute("aria-pressed", String(Boolean(game.favorite)));
     if ($("d-favorite-label")) $("d-favorite-label").textContent = game.favorite ? "Favorited" : "Add to favorites";
+    $("d-saves").classList.toggle("is-active", Boolean(state.saves));
+    $("d-saves").setAttribute("aria-current", state.saves ? "page" : "false");
     $("d-undo-cover").hidden = !game.cover_undo;
     $("d-reset-cover").hidden = game.cover !== "custom";
     $("saves-title").textContent = `Saves for ${game.title}`;
@@ -1059,7 +1121,7 @@
   }
 
   function cycleSort() {
-    if (state.filter === "recent") return;
+    if (state.filter === "recent" || state.visible.length <= 1) return;
     state.sort = SORTS[(SORTS.findIndex(([key]) => key === state.sort) + 1) % SORTS.length][0];
     if (!state.capturing) store("gamestrike-sort", state.sort);
     sound.play("select");
@@ -1094,11 +1156,21 @@
   let returnFocus = null;
 
   function settingsText() {
-    if ($("settings-sound")) {
-      $("settings-sound").textContent = `Interface sounds: ${sound.enabled ? "On" : "Off"}`;
-      $("settings-sound").setAttribute("aria-pressed", String(sound.enabled));
+    const soundBtn = $("settings-sound");
+    if (soundBtn) {
+      soundBtn.setAttribute("aria-pressed", String(sound.enabled));
+      const pill = $("settings-sound-value");
+      if (pill) {
+        pill.textContent = sound.enabled ? "On" : "Muted";
+        pill.classList.toggle("is-on", sound.enabled);
+      } else {
+        soundBtn.textContent = `Interface sounds: ${sound.enabled ? "On" : "Muted"}`;
+      }
     }
-    if ($("settings-theme")) {
+    const themeVal = $("settings-theme-value");
+    if (themeVal) {
+      themeVal.textContent = label(THEMES, state.themePref);
+    } else if ($("settings-theme")) {
       $("settings-theme").textContent = `Appearance: ${label(THEMES, state.themePref)}`;
     }
   }
@@ -1138,7 +1210,8 @@
     if (name === "settings") {
       settingsText();
       $("settings-problems").hidden = !state.problems.length;
-      $("settings-problems").textContent = `Inspect ${plural(state.problems.length, "unreadable folder", "unreadable folders")}`;
+      const labelNode = $("settings-problems-label") || $("settings-problems");
+      labelNode.textContent = `Inspect ${plural(state.problems.length, "unreadable folder", "unreadable folders")}`;
     }
     if (name === "problems") {
       $("problems-list").replaceChildren(...state.problems.map((problem) => {
@@ -1236,11 +1309,27 @@
     list.replaceChildren(...state.stores.map((status) => {
       const button = document.createElement("button");
       button.type = "button";
-      button.className = "slab";
+      button.className = "slab setting-row";
       button.disabled = !status.supported;
-      const where = status.supported ? (status.enabled ? `${plural(status.games, "game", "games")}` : "Disabled") : "Windows only";
-      button.textContent = `${status.name}: ${status.enabled ? "Enabled" : "Off"} · ${where}`;
-      button.setAttribute("aria-pressed", String(status.enabled));
+      const main = document.createElement("span");
+      main.className = "setting-row-main";
+      const dot = document.createElement("span");
+      dot.className = "platform-dot";
+      dot.dataset.platform = status.key;
+      dot.setAttribute("aria-hidden", "true");
+      const nameNode = document.createElement("span");
+      nameNode.className = "setting-label";
+      nameNode.textContent = status.name;
+      const metaNode = document.createElement("span");
+      metaNode.className = "setting-meta";
+      metaNode.textContent = status.supported ? plural(status.games, "game", "games") : "Windows only";
+      main.append(dot, nameNode, metaNode);
+      const pill = document.createElement("span");
+      pill.className = `toggle-pill${status.supported && status.enabled ? " is-on" : ""}`;
+      pill.textContent = !status.supported ? "Unavailable" : status.enabled ? "Enabled" : "Off";
+      button.append(main, pill);
+      button.setAttribute("aria-pressed", String(Boolean(status.supported && status.enabled)));
+      button.setAttribute("aria-label", `${status.name}: ${pill.textContent}, ${metaNode.textContent}`);
       button.addEventListener("click", () => {
         status.enabled = !status.enabled;
         sound.play("select");
@@ -1348,8 +1437,29 @@
     else setFilter("all");
   });
   for (const prompt of document.querySelectorAll(".prompt")) {
+    prompt.addEventListener("mousedown", () => {
+      if (state.detailId && document.activeElement && el.detail.contains(document.activeElement)) {
+        lastDetailFocus = document.activeElement;
+      }
+    });
     prompt.addEventListener("click", () => { if (!prompt.disabled) handleAction(prompt.dataset.button); });
   }
+  document.querySelector(".skip-link")?.addEventListener("click", (event) => {
+    event.preventDefault();
+    if (state.detailId) {
+      const target = lastDetailFocus || $("d-play");
+      target?.focus();
+      return;
+    }
+    if (state.visible.length) {
+      state.zone = "grid";
+      layoutFocus(true);
+    } else if ($("empty-action") && !$("empty").hidden) {
+      $("empty-action").focus();
+    } else {
+      $("library")?.focus();
+    }
+  });
 
   // ---------- keyboard (native Tab navigation preserved!) ----------
   document.addEventListener("keydown", (event) => {
@@ -1449,14 +1559,29 @@
   function handleAction(action) {
     if (state.dialog) {
       if (action === "b") closeDialog();
-      else if (action === "a") document.activeElement?.click();
+      else if (action === "a") {
+        const dialogNode = dialogs[state.dialog]?.node;
+        const active = document.activeElement;
+        if (active && dialogNode?.contains(active) && !active.disabled) active.click();
+      }
       else if (action === "left" || action === "up") moveDialogFocus(-1);
       else if (action === "right" || action === "down") moveDialogFocus(1);
       return;
     }
     if (state.detailId) {
       if (action === "b") back();
-      else if (action === "a") document.activeElement?.click();
+      else if (action === "a") {
+        const active = document.activeElement;
+        const target = (active && el.detail.contains(active) && !active.disabled)
+          ? active
+          : (lastDetailFocus && el.detail.contains(lastDetailFocus) && !lastDetailFocus.disabled && !lastDetailFocus.hidden && lastDetailFocus.offsetParent !== null)
+            ? lastDetailFocus
+            : [...el.detail.querySelectorAll("button")].find((btn) => !btn.hidden && !btn.disabled && btn.offsetParent !== null);
+        if (target) {
+          target.focus({ preventScroll: true });
+          target.click();
+        }
+      }
       else if (action === "x") { if (isStore(detailGame())) $("d-folder").click(); else openDialog("network"); }
       else if (action === "y") toggleFavorite(detailGame());
       else if (["left", "right", "up", "down"].includes(action)) moveWithin(el.detail, action);
@@ -1478,7 +1603,8 @@
         state.stores = Array.isArray(message.stores) ? message.stores : [];
         state.scanning = message.scanning === true;
         state.problems = Array.isArray(message.problems) ? message.problems : [];
-        $("synthetic").hidden = message.synthetic !== true;
+        state.synthetic = message.synthetic === true;
+        $("synthetic").hidden = !state.synthetic;
         state.running = message.running || null;
         sound.hold(Boolean(state.running));
         state.loaded = true;

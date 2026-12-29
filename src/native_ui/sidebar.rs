@@ -122,11 +122,14 @@ impl GamesSidebar {
         }
         label(ui, pos2(rect.left(), y + gap), "LAUNCHER CATALOGS", scale);
         y += heading + gap;
-        let bottom = rect.bottom() - (row + gap) * 3.0;
-        let providers = Rect::from_min_max(
-            pos2(rect.left(), y),
-            pos2(rect.right(), (bottom - gap).max(y)),
-        );
+        let actions_top = rect.bottom() - (row + gap) * 2.0;
+        let provider_gap = (2.0 * scale).max(2.0);
+        let max_providers_h = (actions_top - row - gap * 2.0 - y).max(0.0);
+        let provider_height =
+            ((max_providers_h - provider_gap * 7.0) / 8.0).clamp(22.0, (26.0 * scale).max(22.0));
+        let natural_providers_h = provider_height * 8.0 + provider_gap * 7.0;
+        let providers_h = natural_providers_h.min(max_providers_h);
+        let providers = Rect::from_min_size(pos2(rect.left(), y), vec2(width, providers_h));
         let previous_focused = self.focused_provider;
         let mut next_focused = None;
         ui.scope_builder(UiBuilder::new().max_rect(providers), |ui| {
@@ -136,10 +139,7 @@ impl GamesSidebar {
                 .auto_shrink([false, false])
                 .max_height(providers.height())
                 .show(ui, |ui| {
-                    let provider_gap = (2.0 * scale).max(2.0);
                     ui.spacing_mut().item_spacing.y = provider_gap;
-                    let provider_height = ((providers.height() - provider_gap * 7.0) / 8.0)
-                        .clamp(22.0, (26.0 * scale).max(22.0));
                     for store in Store::ALL {
                         let filter = GameFilter::Provider(store);
                         let status = snapshot.providers.iter().find(|status| status.key == store.key());
@@ -181,8 +181,13 @@ impl GamesSidebar {
                 });
         });
         self.focused_provider = next_focused;
-        y = bottom;
-        let html = Rect::from_min_size(pos2(rect.left(), y), vec2(width, row));
+        let html = Rect::from_min_size(
+            pos2(
+                rect.left(),
+                (providers.bottom() + gap).min(actions_top - row - gap),
+            ),
+            vec2(width, row),
+        );
         if filter_row(
             ui,
             html,
@@ -197,7 +202,7 @@ impl GamesSidebar {
         ) {
             self.filter = GameFilter::Html;
         }
-        y += row + gap;
+        y = actions_top;
         let import = Rect::from_min_size(pos2(rect.left(), y), vec2(width, row));
         if action(
             ui,
@@ -298,7 +303,7 @@ fn catalog_control(
         super::paint::slab_disabled(painter, rect, 5.0 * scale, selected, response.has_focus());
     }
     let color = if !enabled {
-        super::paint::MUTED
+        super::paint::DISABLED_TEXT
     } else if selected {
         eframe::egui::Color32::from_rgb(22, 6, 0)
     } else {

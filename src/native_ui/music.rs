@@ -13,7 +13,8 @@ use crate::{
     },
 };
 use eframe::egui::{
-    Align2, FontId, Id, PointerButton, Rect, ScrollArea, Sense, TextEdit, Ui, UiBuilder, pos2, vec2,
+    Align2, FontId, Id, PointerButton, Rect, RichText, ScrollArea, Sense, TextEdit, Ui, UiBuilder,
+    pos2, vec2,
 };
 use uuid::Uuid;
 
@@ -193,7 +194,7 @@ impl MusicPanel {
         snapshot: &MusicSnapshot,
         enabled: bool,
     ) -> Vec<AppCommand> {
-        let mut commands = Vec::new();
+        let commands = Vec::new();
         let enabled = enabled && snapshot.available;
         self.selected_playlist = self
             .selected_playlist
@@ -216,37 +217,18 @@ impl MusicPanel {
         ) {
             self.selected_playlist = None;
         }
-        let import = Rect::from_min_size(
-            pos2(rect.left(), queue.bottom() + gap),
-            vec2(rect.width(), row),
-        );
-        if super::sidebar::action(
-            ui,
-            import,
-            "pwds.music.sidebar.import",
-            "ADD LOCAL MUSIC…",
-            enabled,
-            scale,
-            "Choose local music files for the queue. Adding files does not start playback.",
-        ) {
-            commands.push(AppCommand::ChooseMusicFiles);
-        }
         super::sidebar::label(
             ui,
-            pos2(rect.left(), import.bottom() + gap * 2.0),
+            pos2(rect.left(), queue.bottom() + gap * 2.5),
             "SAVED PLAYLISTS",
             scale,
-        );
-        let load = Rect::from_min_size(
-            pos2(rect.left(), rect.bottom() - row),
-            vec2(rect.width(), row),
         );
         let list = Rect::from_min_max(
             pos2(
                 rect.left(),
-                import.bottom() + gap * 2.0 + (24.0 * scale).max(18.0),
+                queue.bottom() + gap * 2.5 + (24.0 * scale).max(18.0),
             ),
-            pos2(rect.right(), load.top() - gap),
+            rect.max,
         );
         if list.is_positive() {
             ui.scope_builder(UiBuilder::new().max_rect(list), |ui| {
@@ -257,11 +239,7 @@ impl MusicPanel {
                     .max_height(list.height())
                     .show(ui, |ui| {
                         if snapshot.playlists.is_empty() {
-                            ui.label(if snapshot.available {
-                                "No saved playlists yet. Save the current queue in the Music panel."
-                            } else {
-                                "Music storage is unavailable."
-                            });
+                            ui.label(RichText::new("No saved playlists yet.").color(MUTED));
                         }
                         for playlist in &snapshot.playlists {
                             let (area, _) = ui.allocate_exact_size(
@@ -282,18 +260,6 @@ impl MusicPanel {
                         }
                     });
             });
-        }
-        if super::sidebar::action(
-            ui,
-            load,
-            "pwds.music.sidebar.load",
-            "LOAD SELECTED QUEUE",
-            enabled && self.selected_playlist.is_some(),
-            scale,
-            "Replace the local queue with the selected saved playlist. This does not start playback.",
-        ) && let Some(id) = self.selected_playlist
-        {
-            commands.push(AppCommand::Music(MusicCommand::LoadPlaylist(id)));
         }
         commands
     }
@@ -584,7 +550,12 @@ impl MusicPanel {
                 TextEdit::singleline(&mut self.playlist_name)
                     .id(Id::new("pwds.music.name"))
                     .char_limit(80)
-                    .hint_text("Name this queue"),
+                    .text_color(TEXT)
+                    .hint_text(RichText::new("Name this queue").color(if enabled {
+                        MUTED
+                    } else {
+                        TEXT
+                    })),
             );
         });
         let name = self.playlist_name.trim();
