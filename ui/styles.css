@@ -56,32 +56,32 @@
   --left-w: 236px;
   --right-w: 324px;
 
-  /* PWDS Strike Dark-Studio Semantic Tokens */
-  --bg-canvas: #111318;
-  --bg-panel: #181b22;
-  --bg-header: #1a1d25;
-  --bg-footer: #14171d;
-  --bg-surface: #212632;
-  --bg-inset: #14171f;
-  --bg-hover: #292f3e;
-  --bg-active: #31384a;
-  --bg-disabled: #1b1f29;
-  --bg-art: #0d1016;
-  --bg-backdrop: rgb(10 12 17 / 74%);
-  --bg-sheet-backdrop: rgb(13 15 21 / 92%);
-  --bg-badge: rgb(20 23 31 / 92%);
-  --bg-banner-info: rgb(249 115 22 / 10%);
+  /* PWDS Strike Spotify Matte Neutral Dark + Strike Orange Tokens */
+  --bg-canvas: #121212;
+  --bg-panel: #181818;
+  --bg-header: #121212;
+  --bg-footer: #000000;
+  --bg-surface: #242424;
+  --bg-inset: #181818;
+  --bg-hover: #282828;
+  --bg-active: #333333;
+  --bg-disabled: #1e1e1e;
+  --bg-art: #000000;
+  --bg-backdrop: rgb(0 0 0 / 74%);
+  --bg-sheet-backdrop: rgb(18 18 18 / 92%);
+  --bg-badge: rgb(24 24 24 / 92%);
+  --bg-banner-info: rgb(249 115 22 / 12%);
   --bg-banner-synth: rgb(234 179 8 / 9%);
 
-  --border: #262c39;
-  --border-subtle: #1f2430;
-  --border-strong: #363e50;
-  --border-hover: #4a556d;
-  --border-disabled: #242a37;
+  --border: #2a2a2a;
+  --border-subtle: #242424;
+  --border-strong: #383838;
+  --border-hover: #4a4a4a;
+  --border-disabled: #262626;
   --border-focus: #f97316;
 
-  --scroll-thumb: #2e3545;
-  --scroll-thumb-hover: #424c63;
+  --scroll-thumb: #3a3a3a;
+  --scroll-thumb-hover: #535353;
 
   --accent: #f97316;
   --accent-hover: #fb923c;
@@ -90,12 +90,12 @@
   --accent-soft: rgb(249 115 22 / 14%);
   --accent-soft-strong: rgb(249 115 22 / 24%);
   --accent-border: rgb(249 115 22 / 38%);
-  --accent-ink: #0b0d11;
+  --accent-ink: #000000;
 
-  --text: #f3f5f8;
-  --text-secondary: #bcc4d3;
-  --text-muted: #939db0;
-  --text-disabled: #8791a3;
+  --text: #ffffff;
+  --text-secondary: #b3b3b3;
+  --text-muted: #9a9a9a;
+  --text-disabled: #8a8a8a;
 
   --ok: #22c55e;
   --ok-text: #4ade80;

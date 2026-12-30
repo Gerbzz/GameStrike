@@ -8,9 +8,9 @@ test("PWDS Strike Dark-Studio & Light-Studio tokens, self-hosted fonts, branding
   const css = fs.readFileSync(path.join(__dirname, "styles.css"), "utf8");
   const app = fs.readFileSync(path.join(__dirname, "app.js"), "utf8");
 
-  // Palette tokens from PWDS Strike spec
-  assert.match(css, /--bg-canvas:\s*#111318/i);
-  assert.match(css, /--bg-panel:\s*#181b22/i);
+  // Palette tokens from PWDS Strike Spotify Neutral Dark + Strike Orange spec
+  assert.match(css, /--bg-canvas:\s*#121212/i);
+  assert.match(css, /--bg-panel:\s*#181818/i);
   assert.match(css, /--accent:\s*#f97316/i);
 
   // Self-hosted fonts actively bound to --ui, --display, --mono (no Segoe UI fallback)
